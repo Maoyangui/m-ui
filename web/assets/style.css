@@ -2267,6 +2267,44 @@ button.sn-reset { color: var(--muted); }
 .adm-ava { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); font-size: 21px; }
 .adm-who b { display: block; font-size: var(--fs-lg); line-height: 1.35; overflow-wrap: anywhere; }
 .adm-who .sep { margin: 0 .4em; color: var(--faint); }
+/* 上次登录:名字下面两行 —— 一行时间、一行 IP(用户 11-29);IP 用等宽数字,长的 IPv6 放不下就省略 */
+.adm-who .adm-ll { display: block; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-who .adm-ip { font-variant-numeric: tabular-nums; }
+#adm-acct .card-acts .h-count { margin-left: .35rem; }
+/* 两步验证 + 通行密钥同一张卡片:上面是两步验证(totp.js 画的),下面隔一条线是通行密钥 */
+.adm-2fa > #adm-totp { display: flex; flex-direction: column; }
+.adm-pk { margin-top: 1rem; padding-top: .95rem; border-top: 1px solid var(--divider); display: flex; flex-direction: column; flex: 1; }
+.card-head.sub { margin-bottom: .55rem; min-height: 0; }
+.card-head.sub h3 { flex: 1; font-size: var(--fs-md); font-weight: 600; }
+.adm-pk-why { color: var(--muted); }
+.adm-pk-list { display: flex; flex-direction: column; gap: .15rem; margin-top: .2rem; }
+.adm-pk-row { display: flex; align-items: center; gap: .6rem; min-width: 0; padding: .3rem 0; }
+.adm-pk-row > .i { color: var(--muted); font-size: 1.05rem; }
+.adm-pk-row > div { flex: 1; min-width: 0; }
+.adm-pk-row b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-pk-row .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-pk .card-acts { padding-top: .75rem; }
+/* 已登录设备(弹框里的列表):一行一台 —— 浏览器 · 系统、IP 和时间、右边踢出;当前这台底色不同 */
+.adm-sess { display: flex; flex-direction: column; gap: .4rem; }
+.adm-sess-row { display: flex; align-items: center; gap: .8rem; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.adm-sess-row.cur { background: var(--surface-2); }
+.adm-sess-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; }
+.adm-sess-main > b { font-weight: 500; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-sess-main > .small { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.adm-sess-main .sep { margin: 0 .4em; color: var(--faint); }
+/* 登录日志:收着的一条,点开是时间 / IP / 浏览器三列;浏览器一格先写认出来的(Chrome 131 · Windows),后面跟原文,放不下省略、悬停看全 */
+details.adm-log { margin-bottom: 1rem; }
+details.adm-log > summary > h2 { flex: none; }
+details.adm-log:not([open]) { padding-bottom: var(--card-pad, 1.1rem); }
+.adm-log-grid td { vertical-align: top; }
+.adm-log-grid td.adm-ua { max-width: 0; width: 55%; }
+.adm-log-grid td.adm-ua > .ua { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-log-grid td.adm-ua > .ua-raw { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-log-grid tr.adm-log-fail > td:first-child { color: var(--danger-text); }
+.adm-log-grid .badge { margin-left: .35rem; }
+/* 登录页的「用通行密钥登录」:排在登录按钮下面,次要按钮的样子 */
+.login-card .btn.block.login-pk { margin-top: -.35rem; gap: .45rem; font-size: var(--fs-base); }
+.i-key { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='15' r='4.2'/%3E%3Cpath d='M11.1 12.1 19.5 3.7M15.6 7.6l2.8 2.8M18.1 5.1l1.9 1.9'/%3E%3C/svg%3E"); }
 .i-user { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8.4' r='3.7'/%3E%3Cpath d='M4.8 19.6c1-3.4 3.8-5.3 7.2-5.3s6.2 1.9 7.2 5.3'/%3E%3C/svg%3E"); }
 
 /* 两步验证的设置弹框:左边二维码,右边两步(扫码 / 填验证码) */

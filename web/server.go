@@ -59,6 +59,10 @@ type session struct {
 	reseller uint
 	pending  bool
 	exp      time.Time
+	// 管理员页「已登录设备」用(见 admin_sessions.go):登录时的来源和浏览器、怎么登录的、登录时间、最近活动(unix 秒);
+	// seenSaved 是最近活动上一次落库的时间。代理的会话不记这些。
+	ip, ua, via            string
+	created, seen, seenSaved int64
 }
 
 // Server 是面板 HTTP 服务。
@@ -101,6 +105,7 @@ type Server struct {
 	extRefreshFn   func(id uint) error  // 测试里替换「重新抓一遍外部订阅」;nil = 真去抓(见 refreshExtNow)
 	ops            *ops.Runner
 
+	pk             pkStore         // 通行密钥:发出去还没用掉的挑战码(见 passkey_api.go)
 	totpPending    string          // 两步验证:已生成、待认证器验证一次后才生效的密钥
 	totpPendingRS  map[uint]string // 同上,按代理
 	lastTotpStep   int64           // 最近一次登录成功用掉的时间步,同一验证码不能再用(防重放)
@@ -247,6 +252,8 @@ func (s *Server) Start() error {
 	// API
 	api := base + "api/"
 	mux.HandleFunc(api+"login", s.handleLogin)
+	mux.HandleFunc(api+"login/passkey", s.handlePasskeyLogin) // 通行密钥登录(不用登录就能调;只在域名 + https 下可用)
+	mux.HandleFunc(api+"login/passkey/", s.handlePasskeyLogin)
 	mux.HandleFunc(api+"logout", s.handleLogout)
 	mux.HandleFunc(api+"health", s.handleHealth) // 只对本机开放:升级守护 / 安装脚本判健康用
 	mux.HandleFunc(api+"status", s.auth(s.handleStatus))
@@ -569,7 +576,11 @@ func (s *Server) Stop() error {
 
 // ---- 会话 ----
 
-func (s *Server) newSession(user string) string {
+// newSession 建一个管理员会话(不记来源;登录流程用 newSessionFrom)。
+func (s *Server) newSession(user string) string { return s.newSessionFrom(user, nil, "") }
+
+// newSessionToken 生成一个绑着当前凭据的会话令牌(不落库)。
+func (s *Server) newSessionToken(user string) string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	token := hex.EncodeToString(b)
@@ -581,13 +592,7 @@ func (s *Server) newSession(user string) string {
 	if s.db != nil && s.db.Where("username = ?", user).First(&admin).Error == nil {
 		identity, password = strconv.FormatUint(uint64(admin.Id), 10), admin.Password
 	}
-	token = sessionTokenWithCredential(token, "admin", identity, password)
-	maxAge := time.Duration(s.settingInt("sessionMaxAge", 0)) * time.Minute
-	if maxAge <= 0 {
-		maxAge = 7 * 24 * time.Hour
-	}
-	s.putSession(token, session{user: user, exp: time.Now().Add(maxAge)})
-	return token
+	return sessionTokenWithCredential(token, "admin", identity, password)
 }
 
 // validSession 判断这是不是一个有效的**管理员**会话。
@@ -677,6 +682,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "未登录"})
 			return
 		}
+		s.touchSession(c.Value)
 		if !isPanelUpload(r) {
 			limitJSONBody(w, r, panelBodyLimit)
 		}
@@ -721,6 +727,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(300 * time.Millisecond)
 		logger.Warning("面板登录失败,来源 ", clientIP(r))
 		s.noteLoginFailure(s.sourceIP(r))
+		s.noteLogin(r, req.Username, false, "password", "password")
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "用户名或密码错误"})
 		return
 	}
@@ -728,6 +735,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(300 * time.Millisecond)
 		logger.Warning("面板登录失败,来源 ", clientIP(r))
 		s.noteLoginFailure(s.sourceIP(r))
+		s.noteLogin(r, req.Username, false, "password", "password")
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "用户名或密码错误"})
 		return
 	}
@@ -748,23 +756,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(300 * time.Millisecond)
 			logger.Warning("面板两步验证失败,来源 ", clientIP(r))
 			s.noteLoginFailure(s.sourceIP(r))
+			s.noteLogin(r, req.Username, false, "password", "totp")
 			writeJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "两步验证码错误", "totp": true})
 			return
 		}
 	}
-	s.run.Notifier().Event("tgOnLogin", "🔐 <b>面板登录</b>:"+notify.Esc(admin.Username)+"\nIP:"+notify.Esc(clientIP(r))+"\n"+time.Now().In(s.panelLocation()).Format("2006-01-02 15:04:05"))
-
-	token := s.newSession(admin.Username)
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/",
-		HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		Secure: s.setting("webCertFile") != "",
-	})
-	stamp := time.Now().In(s.panelLocation()).Format("2006-01-02 15:04:05") + " " + clientIP(r)
-	s.db.Model(&model.Admin{}).Where("id = ?", admin.Id).Update("last_logins", stamp)
-	s.guardOf().LoginOK(s.sourceIP(r)) // 登录成功过的来源 24 小时内不自动拉黑(自己人输错几次不该被关在门外)
-	logger.Info("面板登录成功: ", admin.Username, " 来自 ", clientIP(r))
-	writeJSON(w, http.StatusOK, map[string]string{"username": admin.Username})
+	s.finishLogin(w, r, admin, "password") // 通知、建会话、写 Cookie、记登录日志(见 passkey_api.go,通行密钥登录共用)
 }
 
 // limitLoginBody 登录接口不用登录就能调:请求体封顶、限时读完,

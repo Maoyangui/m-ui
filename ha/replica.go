@@ -38,7 +38,8 @@ import (
 // local_totals 是每台机器自己数据面的累计(见 model.LocalTotal):主机的那一行拷给备用就成了备用的累计,不带。
 // api_key_logs 是外部 API 每把密钥的调用日志(见 model.ApiKeyLog):每把最多两万条,和订阅日志一样每 5 分钟带一遍不划算,
 // 文档也写明只在主机本机;设为主机推的整库照带。
-var replicaSkip = map[string]bool{"sessions": true, "stats": true, "sub_logs": true, "agent_counters": true, "local_totals": true, "api_key_logs": true}
+// admin_logins 是面板的登录日志(见 model.AdminLogin):各台记各台的,备用接任后从空开始记;设为主机推的整库照带。
+var replicaSkip = map[string]bool{"sessions": true, "stats": true, "sub_logs": true, "agent_counters": true, "local_totals": true, "api_key_logs": true, "admin_logins": true}
 
 // bundleSkip 设为主机时整库数据不带的表。账本要带:原主机交接途中另记的那本账此刻的计数(和用户用量同一时刻),
 // 目标组库时记成原主机的游标(见 installFormerLedger)。

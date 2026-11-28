@@ -490,6 +490,47 @@ type Session struct {
 	Reseller uint   `json:"reseller" gorm:"index"`
 	Pending  bool   `json:"pending"`
 	Exp      int64  `json:"exp" gorm:"index"`
+	// 下面几项是 0.8.3 加的(管理员页「已登录设备」):登录时的来源和浏览器、登录时间、最近一次用这个会话的时间、怎么登录的
+	// (password / passkey)。升级前就登录着的会话这几项是空的。
+	IP        string `json:"ip"`
+	UA        string `json:"ua"`
+	CreatedAt int64  `json:"createdAt"`
+	SeenAt    int64  `json:"seenAt"`
+	Via       string `json:"via"`
+}
+
+// AdminLogin 面板(管理员)的登录日志:成功和失败的都记。只留最近的 AdminLoginKeep 条。
+// 失败的只在通过了限流那一关的才记(被挡在冷却期里的请求不进库),刷不满这张表。
+type AdminLogin struct {
+	Id   uint   `json:"id" gorm:"primaryKey;autoIncrement"`
+	At   int64  `json:"at" gorm:"index"`
+	User string `json:"user"` // 登录用的用户名(失败的记输入的那个,截到 64 个字符)
+	IP   string `json:"ip"`
+	UA   string `json:"ua"`
+	OK   bool   `json:"ok"`
+	Via  string `json:"via"`  // password / passkey
+	Note string `json:"note"` // 失败的原因:password(用户名或密码错)/ totp(两步验证码错)/ passkey(通行密钥没通过)
+}
+
+// AdminLoginKeep 登录日志留多少条。
+const AdminLoginKeep = 500
+
+// Passkey 管理员绑定的通行密钥(WebAuthn 凭据的公钥部分;私钥在用户的设备上,面板拿不到)。
+type Passkey struct {
+	Id      uint   `json:"id" gorm:"primaryKey;autoIncrement"`
+	AdminId uint   `json:"-" gorm:"index"`
+	Name    string `json:"name"`
+	// CredID 凭据 id(base64url);RPID 绑定时面板的域名:通行密钥只在这个域名下能用,面板换了域名要重新绑
+	CredID string `json:"-" gorm:"uniqueIndex"`
+	RPID   string `json:"rpId"`
+	// PublicKey 公钥(PKIX DER);Alg COSE 算法编号;SignCount 上次的签名计数(同步型密钥一直是 0)
+	PublicKey  []byte `json:"-"`
+	Alg        int    `json:"-"`
+	SignCount  uint32 `json:"-"`
+	Synced     bool   `json:"synced"`
+	CreatedAt  int64  `json:"createdAt"`
+	LastUsedAt int64  `json:"lastUsedAt"`
+	LastUsedIP string `json:"lastUsedIp"`
 }
 
 // Rule 限速规则:时段(schedule)或突发(burst)。主机每 10 秒判定,命中时给目标用户写一条 LimitState。
@@ -708,6 +749,7 @@ func All() []interface{} {
 		&ReachCheck{}, &Cert{}, &NodeDecommission{}, &PlanOp{}, &ApiCreate{}, &PageLogo{}, &ApiKey{},
 		&FwRule{}, &FwBan{}, &FwAllow{}, &UpstreamSource{}, &RewardCounter{},
 		&LocalTotal{}, &NodeQuota{}, &ApiKeyLog{},
+		&AdminLogin{}, &Passkey{},
 	}
 }
 

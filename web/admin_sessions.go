@@ -1,0 +1,277 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Maoyangui/m-ui/database/model"
+	"github.com/Maoyangui/m-ui/logger"
+)
+
+// ---- 管理员页:已登录设备、登录日志(用户 2026-11-29) ----
+//
+// 已登录设备:面板里现在有效的管理员会话,每个带登录时的来源 IP、浏览器、登录时间、最近一次活动;能把别的设备踢出去。
+// 登录日志:历史上每一次登录(成功的、失败的),时间 / IP / 浏览器,只留最近 model.AdminLoginKeep 条。
+
+const (
+	maxUALen       = 300          // 浏览器标识最长存多少个字符(再长的截掉:谁都能随便写)
+	sessionSeenGap = time.Minute  // 「最近活动」多久落一次库(每个请求都写的话就是每个请求多一次写库)
+	loginListMax   = 200          // 登录日志一次最多给多少条
+)
+
+func clipUA(r *http.Request) string {
+	ua := strings.TrimSpace(r.UserAgent())
+	if len(ua) > maxUALen {
+		ua = ua[:maxUALen]
+	}
+	return ua
+}
+
+// newSessionFrom 建一个管理员会话,记下从哪登录的(r 为空 = 测试里直接建的,不记)。via:password / passkey。
+func (s *Server) newSessionFrom(user string, r *http.Request, via string) string {
+	token := s.newSessionToken(user)
+	maxAge := time.Duration(s.settingInt("sessionMaxAge", 0)) * time.Minute
+	if maxAge <= 0 {
+		maxAge = 7 * 24 * time.Hour
+	}
+	now := time.Now()
+	sess := session{user: user, exp: now.Add(maxAge), created: now.Unix(), seen: now.Unix(), via: via}
+	if r != nil {
+		sess.ip, sess.ua = clientIP(r), clipUA(r)
+	}
+	s.putSession(token, sess)
+	return token
+}
+
+// touchSession 记一下这个会话刚刚用过(「最近活动」):内存里每次都更新,库里隔 sessionSeenGap 才写一次。
+func (s *Server) touchSession(token string) {
+	now := time.Now().Unix()
+	s.mu.Lock()
+	sess, ok := s.sessions[token]
+	if !ok {
+		s.mu.Unlock()
+		return
+	}
+	stale := now-sess.seen >= int64(sessionSeenGap/time.Second)
+	if now != sess.seen {
+		sess.seen = now
+		if stale {
+			sess.seenSaved = now
+		}
+		s.sessions[token] = sess
+	}
+	s.mu.Unlock()
+	if stale && s.db != nil {
+		s.db.Model(&model.Session{}).Where("token = ?", sessionKey(token)).Update("seen_at", now)
+	}
+}
+
+// sessionView 「已登录设备」里的一行。Id 是会话在库里的键(令牌的哈希)的前 24 位:够认出是哪一个,拿它也登录不了。
+type sessionView struct {
+	Id        string `json:"id"`
+	IP        string `json:"ip"`
+	UA        string `json:"ua"`
+	Via       string `json:"via"`
+	CreatedAt int64  `json:"createdAt"`
+	SeenAt    int64  `json:"seenAt"`
+	Exp       int64  `json:"exp"`
+	Current   bool   `json:"current"`
+}
+
+func sessionID(key string) string {
+	if len(key) > 24 {
+		return key[:24]
+	}
+	return key
+}
+
+// adminSessions 现在有效的管理员会话:当前这个排最前,其余按最近活动倒序。
+// 库里的是事实(别的监听、重启前建的都在里面),「最近活动」以内存里更新的为准(库里隔一分钟才写)。
+func (s *Server) adminSessions(curToken string) []sessionView {
+	now := time.Now().Unix()
+	var rows []model.Session
+	if s.db != nil {
+		s.db.Where("reseller = ? AND exp > ?", 0, now).Find(&rows)
+	}
+	seen := map[string]int64{}
+	s.mu.Lock()
+	for tok, sess := range s.sessions {
+		if sess.reseller == 0 {
+			seen[sessionKey(tok)] = sess.seen
+		}
+	}
+	s.mu.Unlock()
+	cur := ""
+	if curToken != "" {
+		cur = sessionKey(curToken)
+	}
+	out := make([]sessionView, 0, len(rows))
+	for _, r := range rows {
+		v := sessionView{Id: sessionID(r.Token), IP: r.IP, UA: r.UA, Via: r.Via, CreatedAt: r.CreatedAt, SeenAt: r.SeenAt, Exp: r.Exp, Current: r.Token == cur}
+		if t := seen[r.Token]; t > v.SeenAt {
+			v.SeenAt = t
+		}
+		out = append(out, v)
+	}
+	sort.SliceStable(out, func(a, b int) bool {
+		if out[a].Current != out[b].Current {
+			return out[a].Current
+		}
+		return out[a].SeenAt > out[b].SeenAt
+	})
+	return out
+}
+
+// kickSessions 把管理员会话踢出去:id 非空 = 这一个;id 为空 = 除了 keep(当前会话)以外的全部。返回踢掉几个。
+func (s *Server) kickSessions(id, keep string) int {
+	keepKey := ""
+	if keep != "" {
+		keepKey = sessionKey(keep)
+	}
+	match := func(key string) bool {
+		if key == keepKey {
+			return false
+		}
+		return id == "" || sessionID(key) == id
+	}
+	n := 0
+	if s.db != nil {
+		var rows []model.Session
+		s.db.Where("reseller = ?", 0).Find(&rows)
+		for _, r := range rows {
+			if match(r.Token) {
+				if s.db.Where("token = ?", r.Token).Delete(&model.Session{}).Error == nil {
+					n++
+				}
+			}
+		}
+	}
+	s.mu.Lock()
+	for tok, sess := range s.sessions {
+		if sess.reseller == 0 && match(sessionKey(tok)) {
+			delete(s.sessions, tok)
+		}
+	}
+	s.mu.Unlock()
+	return n
+}
+
+// handleAdminSessions GET /admin/sessions:已登录设备。
+func (s *Server) handleAdminSessions(w http.ResponseWriter, r *http.Request) {
+	cur := ""
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		cur = c.Value
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"sessions": s.adminSessions(cur)})
+}
+
+// handleAdminSessionKick POST /admin/sessions/kick {id} 踢一个;{all:true} 踢掉其它全部。当前这个会话踢不掉(要退出就点退出登录)。
+func (s *Server) handleAdminSessionKick(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Id  string `json:"id"`
+		All bool   `json:"all"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		badRequest(w, err)
+		return
+	}
+	req.Id = strings.TrimSpace(req.Id)
+	if req.Id == "" && !req.All {
+		badRequest(w, errors.New("要踢出哪个设备"))
+		return
+	}
+	cur := ""
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		cur = c.Value
+	}
+	if req.Id != "" && cur != "" && sessionID(sessionKey(cur)) == req.Id {
+		badRequest(w, errors.New("这是你现在用的设备;要退出请点右上角的「退出登录」"))
+		return
+	}
+	id := req.Id
+	if req.All {
+		id = ""
+	}
+	n := s.kickSessions(id, cur)
+	if n == 0 && !req.All {
+		badRequest(w, errors.New("这个设备已经不在登录状态了"))
+		return
+	}
+	s.audit(r, "admin", "session:kick", n)
+	logger.Info("管理员踢出了 ", n, " 个已登录设备,操作来自 ", clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": "1", "kicked": n})
+}
+
+// noteLogin 记一条登录日志(成功或失败)。user 是登录用的用户名;note 是失败的原因(成功为空)。
+// 写不进去不影响登录本身;超过上限时把最老的删掉。
+func (s *Server) noteLogin(r *http.Request, user string, ok bool, via, note string) {
+	if s.db == nil {
+		return
+	}
+	if len(user) > 64 {
+		user = user[:64]
+	}
+	row := model.AdminLogin{At: time.Now().Unix(), User: user, IP: clientIP(r), UA: clipUA(r), OK: ok, Via: via, Note: note}
+	if err := s.db.Create(&row).Error; err != nil {
+		logger.Warning("记登录日志失败: ", err)
+		return
+	}
+	// 每记 20 条清一次:只留最近 AdminLoginKeep 条
+	if row.Id%20 == 0 {
+		var cut model.AdminLogin
+		if s.db.Order("id desc").Offset(model.AdminLoginKeep).Limit(1).First(&cut).Error == nil {
+			s.db.Where("id <= ?", cut.Id).Delete(&model.AdminLogin{})
+		}
+	}
+}
+
+// handleAdminLogins GET /admin/logins?limit=50&before=<id>:登录日志,新的在前。before 给上一页最后一条的 id 就是下一页。
+func (s *Server) handleAdminLogins(w http.ResponseWriter, r *http.Request) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > loginListMax {
+		limit = 50
+	}
+	q := s.db.Order("id desc").Limit(limit + 1)
+	if before, _ := strconv.ParseUint(r.URL.Query().Get("before"), 10, 64); before > 0 {
+		q = q.Where("id < ?", before)
+	}
+	var rows []model.AdminLogin
+	q.Find(&rows)
+	more := len(rows) > limit
+	if more {
+		rows = rows[:limit]
+	}
+	var total int64
+	s.db.Model(&model.AdminLogin{}).Count(&total)
+	writeJSON(w, http.StatusOK, map[string]interface{}{"logins": rows, "more": more, "total": total})
+}
+
+// prevLogin 「上次登录」:这一次登录之前的那一次成功登录(时间、来源)。卡片上要的是「上一次是谁、从哪登录的」,
+// 以前显示的 last_logins 一登录就被这一次覆盖了,看到的永远是自己。
+// 登录日志里找不到更早的(刚升级上来、或这确实是第一次):返回 nil,页面退回显示 last_logins 那一条。
+func (s *Server) prevLogin(user, curToken string) map[string]interface{} {
+	if s.db == nil {
+		return nil
+	}
+	var created int64
+	if curToken != "" {
+		if sess, ok := s.getSession(curToken); ok {
+			created = sess.created
+		}
+	}
+	var rows []model.AdminLogin
+	s.db.Where("ok = ? AND user = ?", true, user).Order("id desc").Limit(2).Find(&rows)
+	for _, row := range rows {
+		// 这一次登录自己的那条(记在建会话之后,时间不早于会话的创建时间):跳过
+		if created > 0 && row.At >= created {
+			continue
+		}
+		return map[string]interface{}{"at": row.At, "ip": row.IP, "via": row.Via}
+	}
+	return nil
+}

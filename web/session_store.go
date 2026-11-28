@@ -166,7 +166,8 @@ func (s *Server) putSession(token string, sess session) {
 	s.sessions[token] = sess
 	s.mu.Unlock()
 	if s.db != nil {
-		s.db.Save(&model.Session{Token: sessionKey(token), User: sess.user, Reseller: sess.reseller, Pending: sess.pending, Exp: sess.exp.Unix()})
+		s.db.Save(&model.Session{Token: sessionKey(token), User: sess.user, Reseller: sess.reseller, Pending: sess.pending, Exp: sess.exp.Unix(),
+			IP: sess.ip, UA: sess.ua, Via: sess.via, CreatedAt: sess.created, SeenAt: sess.seen})
 	}
 }
 
@@ -181,7 +182,8 @@ func (s *Server) getSession(token string) (session, bool) {
 	if !ok && s.db != nil {
 		var row model.Session
 		if err := s.db.Where("token = ?", sessionKey(token)).First(&row).Error; err == nil {
-			sess = session{user: row.User, reseller: row.Reseller, pending: row.Pending, exp: time.Unix(row.Exp, 0)}
+			sess = session{user: row.User, reseller: row.Reseller, pending: row.Pending, exp: time.Unix(row.Exp, 0),
+				ip: row.IP, ua: row.UA, via: row.Via, created: row.CreatedAt, seen: row.SeenAt, seenSaved: row.SeenAt}
 			ok = true
 			s.mu.Lock()
 			if s.sessions == nil {

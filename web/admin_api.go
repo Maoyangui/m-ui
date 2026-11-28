@@ -65,6 +65,14 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		post(func() { s.totpDisable(w, r) })
 	case "api":
 		post(func() { s.apiToggle(w, r) })
+	case "sessions": // 已登录设备(见 admin_sessions.go)
+		s.handleAdminSessions(w, r)
+	case "sessions/kick":
+		post(func() { s.handleAdminSessionKick(w, r) })
+	case "logins": // 登录日志
+		s.handleAdminLogins(w, r)
+	case "passkey/begin", "passkey/finish", "passkey/delete": // 通行密钥(见 passkey_api.go)
+		s.handleAdminPasskey(w, r, strings.TrimPrefix(action, "passkey/"))
 	default:
 		if strings.HasPrefix(action, "api/keys") {
 			s.handleAPIKeys(w, r, 0, strings.TrimPrefix(action, "api/"), func(a string, obj interface{}) { s.audit(r, "admin", a, obj) })
@@ -89,6 +97,19 @@ func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	pending := s.totpPending
 	s.mu.Unlock()
+	if who := s.actor(r); who != "" { // 现在登录着的这个管理员(库里若还留着旧版多出来的 admin 行,First() 会拿错人)
+		var me model.Admin
+		if s.db.Where("username = ?", who).First(&me).Error == nil {
+			admin = me
+		}
+	}
+	cur := ""
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		cur = c.Value
+	}
+	_, _, pkWhy := passkeyRP(r)
+	var sessN int64
+	s.db.Model(&model.Session{}).Where("reseller = ? AND exp > ?", 0, time.Now().Unix()).Count(&sessN)
 	out := map[string]interface{}{
 		"username":    admin.Username,
 		"lastLogins":  admin.LastLogins,
@@ -96,6 +117,12 @@ func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
 		"apiEnabled":  s.setting("apiEnabled") == "true",
 		"apiToken":    s.setting("apiToken"),
 		"apiBase":     s.apiBase(r),
+		// 上一次登录(这一次之前的那次成功登录):时间和来源分开给,卡片上各占一行;没有 = 这是第一次
+		"prevLogin": s.prevLogin(admin.Username, cur),
+		"sessions":  sessN,
+		// 通行密钥:已经绑的;这次访问下能不能用(不能时 passkeyWhy 是原因:http / ip)
+		"passkeys":   s.passkeyList(admin.Id),
+		"passkeyWhy": pkWhy,
 	}
 	if pending != "" {
 		out["totpPending"] = map[string]string{"secret": pending, "url": s.totpURL(admin.Username, pending)}

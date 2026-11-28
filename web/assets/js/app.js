@@ -9,6 +9,7 @@ import { mountXmasEgg } from './xmas.js';
 import { mountReward } from './reward.js';
 import { attnMuted } from './attnmute.js';
 import { navHidden, visibleNav, isConcise, applyConcise } from './uiprefs.js';
+import { passkeyBlocked, passkeyCancelled, passkeyLogin } from './passkey.js';
 import { initQh, setQhLabel, inQh } from './qhelp.js';
 import * as dashboard from './pages/dashboard.js';
 import * as lines from './pages/lines.js';
@@ -135,7 +136,32 @@ function showLogin() {
   helpLink(document.getElementById('login-help'), 'login');
   document.getElementById('login-code-wrap').hidden = !needTotp;
   setTimeout(focusLogin, 50);
+  syncPasskeyLogin();
 }
+// 登录页的「用通行密钥登录」:只在主面板、这个域名下绑过通行密钥、浏览器也支持时才出现(代理面板没有这个接口,问不到就不出)。
+// 每次显示登录页问一次;问的结果只决定按钮出不出,真正的校验在点了以后。
+async function syncPasskeyLogin() {
+  const btn = document.getElementById('login-passkey');
+  if (!btn) return;
+  btn.innerHTML = `<i class="i i-key"></i>${esc(t('login.passkey'))}`;
+  if (passkeyBlocked()) { btn.hidden = true; return; }
+  try { btn.hidden = !(await get('login/passkey')).available; } catch { btn.hidden = true; }
+}
+document.getElementById('login-passkey').addEventListener('click', async ev => {
+  const btn = ev.currentTarget, err = document.getElementById('lg-err');
+  err.textContent = '';
+  btn.disabled = true;
+  try {
+    await passkeyLogin();
+    document.getElementById('lg-pass').value = '';
+    document.getElementById('lg-code').value = '';
+    await enterApp();
+  } catch (e) {
+    // 自己取消的不算错;浏览器不让用(证书不受信任)、认证器超时也是同一种错误,提示一句怎么办
+    err.textContent = passkeyCancelled(e) ? t('login.passkeyCancelled') : (e.status === 401 ? t('login.passkeyFail') : e.message);
+  }
+  finally { btn.disabled = false; }
+});
 // 登录页该把光标放在哪:账号没填 → 账号;填了账号没填密码 → 密码;账号密码都有、正在等两步验证码 → 验证码。
 // 登录页已经开着时(去别的 App 看验证码再切回来,期间任何一次 401 都会再走到 showLogin)同样按这个顺序,
 // 不会把光标从验证码框拉回账号框。
