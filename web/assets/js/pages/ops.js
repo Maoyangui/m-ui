@@ -9,7 +9,7 @@
 // ② 改成通栏清单后每一行左边是说明、右边隔着大半屏才是输入框和按钮,右侧参差不齐,上面三个用量方块又宽又空 —— 用户看了说「排版不够好」。
 import { get, post, SLOW } from '../api.js';
 import { t } from '../i18n.js';
-import { esc, fmtBytes, fmtDuration, toast, confirm, openModal, registerActions, badge, fv, diskBrief, diskHogs } from '../ui.js';
+import { esc, fmtBytes, fmtDuration, fmtRelative, toast, confirm, openModal, registerActions, badge, fv, diskBrief, diskHogs } from '../ui.js';
 import { diskLevel } from '../issues.js';
 
 // tx 有译文用译文,没有(中文界面留空的键)用后端原文
@@ -98,6 +98,9 @@ export async function render(el, fresh = false) {
   if (w.listening) rows.push([t('ops.exit'), `<span class="mono">${esc(w.exitIp || '—')}</span> ${esc([w.exitLoc, w.exitColo].filter(Boolean).join(' '))}<button type="button" class="btn sm ops-inline" data-act="ops.warpCheck">${t('ops.checkExit')}</button>`]);
   rows.push([t('ops.warpPort'), `<span class="ops-port"><span class="mono muted">127.0.0.1:</span><input id="ops-port" type="number" inputmode="numeric" min="1" max="65535" value="${esc(data.warpPort)}" aria-label="${esc(t('ops.warpPort'))}"></span><div class="sub-cell">${esc(t('ops.warpPortHelp'))}</div>`]);
   if (w.installed) rows.push([t('ops.services'), `<span class="mono">warp-svc ${esc(w.service || '—')} · warp-socks5 ${esc(w.socks || '—')}</span>${w.status ? ` <span class="muted small">${esc(w.status)}</span>` : ''}`]);
+  // 看护:官方 WARP 跑久了内存会涨,超过上限自动重启(几秒);它自己的日志太大自动截短
+  const g = data.warpGuard || {};
+  if (w.installed && g.rssMb) rows.push([t('ops.warpMem'), `<span class="mono">${g.rssMb} MB</span>${g.limitMb ? ` <span class="muted small" title="${esc(t('ops.warpGuardHelp'))}">${esc(t('ops.warpGuard', { n: g.limitMb }))}${g.restarts ? ' · ' + esc(t('ops.warpRestarts', { n: g.restarts, time: fmtRelative(g.lastRestart) })) : ''}</span>` : ''}`]);
   if (w.listening) rows.push([t('ops.upstream'), data.warpUpstream ? `${badge('warp', 'ok')} <span class="muted small">${esc(t('ops.upstreamHas'))}</span>` : `<button type="button" class="btn sm" data-act="ops.warpUpstream">${t('ops.addUpstream')}</button>`]);
   const wActs = !w.installed ? runBtn('warp-install', ' primary', task('warp-install').title)
     : !w.listening ? runBtn('warp-enable', ' primary', t('ops.t.warp-enable')) + runBtn('warp-uninstall', ' danger end', t('ops.t.warp-uninstall'))

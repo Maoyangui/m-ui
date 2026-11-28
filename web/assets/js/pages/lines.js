@@ -4,7 +4,7 @@ import { t } from '../i18n.js';
 import { trErr } from '../errmsg.js';
 import { keep, esc, toast, confirm, openModal, openDrawer, drawerOpen, registerActions, badge, dot, field, check, empty, fv, fchk, matches, debounce, setHTML, setText, chipList, fieldBox, fmtBytes, tzOffsetMinutes, switchRow, fmtTime, toggleBatchBar } from '../ui.js';
 import { barChart, bucketFor } from '../chart.js';
-import { serverOfIP } from '../relayip.js';
+import { viaOf, relayIPs } from '../relayip.js';
 import { openCertDrawer, certLabel } from '../certpicker.js';
 import { editRelayUpstream } from './upstreams.js';
 import { loadReach, reachLoaded, v6Of, v6LineBadge, v6ForLine, groupChip, v6Chip, v6Label, v6Explain, v6Tone, verdictLabel, verdictTone } from '../reach.js';
@@ -1691,13 +1691,13 @@ function renderLineOnline() {
   const list = ld.q ? all.filter(o => matches(ld.q, o.user, o.server, ...(o.ips || []))) : all;
   if (!list.length) { setHTML('ld-online', empty(t('dash.online.noMatch'))); return; }
   const multi = (d.servers || []).length > 1 || new Set(all.map(o => o.nodeId)).size > 1;
-  const n = LD_PAGE + ld.more, shown = list.slice(0, n);
+  const n = LD_PAGE + ld.more, shown = list.slice(0, n), relay = relayIPs();
   const box = document.querySelector('#ld-online .ld-olist');
   const keep = box ? box.scrollTop : 0;
   const changed = setHTML('ld-online', `<div class="ld-olist${multi ? ' srv' : ''}${shown.length > 12 ? ' capped' : ''}">${shown.map(o => `<div class="ld-orow">
       <a class="nm" href="#/users?q=${encodeURIComponent(o.user)}" title="${esc(o.user)}">${esc(o.user)}</a>
       ${multi ? `<span class="srv" title="${esc(o.server)}">${esc(o.server)}</span>` : ''}
-      <span class="ips">${chipList((o.ips || []).map(ip => { const via = serverOfIP(ip); return `<span class="chip mono${via ? ' via' : ''}" title="${esc(via ? ip + ' · ' + t('line.fw.viaIP', { name: via }) : ip)}">${via ? '⇄ ' : ''}${esc(ip)}</span>`; }), { key: `ldip-${ld.id}-${o.nodeId}-${o.user}`, max: 3 })}</span>
+      <span class="ips">${chipList((o.ips || []).map(ip => { const via = viaOf(ip, relay); return `<span class="chip mono${via && via.relay ? ' via' : ''}" title="${esc(via ? ip + ' · ' + t(via.relay ? 'line.fw.viaIP' : 'line.fw.fromIP', { name: via.name }) : ip)}">${via ? (via.relay ? '⇄ ' : '↳ ') : ''}${esc(ip)}</span>`; }), { key: `ldip-${ld.id}-${o.nodeId}-${o.user}`, max: 3 })}</span>
     </div>`).join('')}</div>` +
     (list.length > n || ld.more ? `<div class="card-foot">${list.length > n ? `<button class="btn sm ghost" data-act="line.dMore">${esc(t('line.d.more', { n: Math.min(LD_PAGE, list.length - n), left: list.length - n }))}</button>` : ''}${ld.more ? `<button class="btn sm ghost" data-act="line.dLess">${esc(t('common.less'))}</button>` : ''}</div>` : ''));
   if (changed) { const b = document.querySelector('#ld-online .ld-olist'); if (b) b.scrollTop = keep; }

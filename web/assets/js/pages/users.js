@@ -12,7 +12,7 @@ function ruleLimitsHTML(u) {
   return `<h3 style="margin-top:.6rem">${t('user.ruleLimits')}</h3><div class="chips">${lim.map(s => `<span class="chip" title="${esc(s.reason || '')}">${esc(s.ruleName)} · ${s.upMbps || '—'}/${s.downMbps || '—'} M · ${s.until ? t('rule.remaining', { n: Math.max(0, Math.ceil((s.until - now) / 60)) }) : t('rule.untilWindowEnd')}</span>`).join('')}</div>`;
 }
 import { barChart, bucketFor } from '../chart.js';
-import { serverOfIP, relayIPs, deviceIPs } from '../relayip.js';
+import { viaOf, relayIPs, deviceIPs } from '../relayip.js';
 import { lineItems, keysFromRefs, linePicker, refLabels, refChips } from '../linepicker.js';
 
 // 代理面板没有服务器页:服务器名与授权范围来自 status;主面板用 state.nodes
@@ -350,15 +350,23 @@ function refreshDrawerLive() {
   const u = state.users.find(x => x.id === drawerUser);
   const el = document.getElementById('ud-ips');
   if (!u || !el) return;
-  const ips = u.onlineIps || [];
+  const ips = u.onlineIps || [], relay = relayIPs();
   const conns = state.onlines.connCounts[u.name] || 0;
   // 每个 IP 右侧标出它正在使用的线路(线路名已带服务器后缀,如 "香港1-高带宽")
   const lines = u.onlineLines || {};
   el.innerHTML = ips.length
-    ? `<div class="ip-list">${ips.map(ip => `<div class="ip"><span class="mono">${esc(ip)}${serverOfIP(ip) ? ` <span class="badge fw-badge" title="${esc(t('line.fw.viaIP', { name: serverOfIP(ip) }))}">⇄ ${esc(serverOfIP(ip))}</span>` : ''}</span><span class="ip-lines">${
+    ? `<div class="ip-list">${ips.map(ip => `<div class="ip"><span class="mono">${esc(ip)}${viaBadge(ip, relay)}</span><span class="ip-lines">${
         (lines[ip] || []).map(l => badge(l, 'primary')).join(' ') || `<span class="muted small">${t('user.lineUnknown')}</span>`
       }</span></div>`).join('')}</div><p class="hint">${conns} ${t('dash.conns')}</p>`
     : `<p class="muted small">${t('user.noOnline')}</p>`;
+}
+
+// 在线来源是自己的某台服务器:是中转入口的标「⇄ 服务器名」;不是的标「来自 服务器名」(套了一层代理,见 relayip.js viaOf)
+function viaBadge(ip, relay) {
+  const v = viaOf(ip, relay);
+  if (!v) return '';
+  return v.relay ? ` <span class="badge fw-badge" title="${esc(t('line.fw.viaIP', { name: v.name }))}">⇄ ${esc(v.name)}</span>`
+    : ` <span class="badge fw-badge" title="${esc(t('line.fw.fromIP', { name: v.name }))}">${esc(t('line.fw.from', { name: v.name }))}</span>`;
 }
 
 // 订阅地址是不是用用户名,取决于 设置 → 订阅 的开关(代理建的用户一律随机地址)

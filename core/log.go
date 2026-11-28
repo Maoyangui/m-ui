@@ -53,12 +53,22 @@ func enqueueLog(level log.Level, tag, msg string) {
 
 func drainLogQueue() {
 	var lastReport time.Time
-	for e := range logQueue {
-		emitLog(e.level, e.tag, e.msg)
-		if n := logDropped.Load(); n > 0 && time.Since(lastReport) > time.Minute {
-			logDropped.Add(-n)
-			lastReport = time.Now()
-			suiLog.Warning("数据面日志来不及写,丢弃了 ", n, " 条(磁盘慢或日志量大;日志页可把数据面级别调到 warn)")
+	var dedup logDedup
+	tick := time.NewTicker(20 * time.Second) // 日志停了以后,欠着的「还有 N 次」也要补上
+	defer tick.Stop()
+	for {
+		select {
+		case e := <-logQueue:
+			if dedup.add(time.Now(), e.level, e.tag, e.msg) {
+				emitLog(e.level, e.tag, e.msg)
+			}
+			if n := logDropped.Load(); n > 0 && time.Since(lastReport) > time.Minute {
+				logDropped.Add(-n)
+				lastReport = time.Now()
+				suiLog.Warning("数据面日志来不及写,丢弃了 ", n, " 条(磁盘慢或日志量大;日志页可把数据面级别调到 warn)")
+			}
+		case now := <-tick.C:
+			dedup.flush(now)
 		}
 	}
 }

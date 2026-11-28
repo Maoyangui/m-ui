@@ -88,6 +88,7 @@ type Runner struct {
 	selfSteal    selfSteal         // Reality 偷自己:回环上的 HTTPS 站(见 reality_node.go)
 	realityScan  realityScan       // Reality 邻居站点的扫描进度与结果
 	realityWatch realityWatch      // Reality 握手目标的看护(连不上报给主机)
+	warpGuard    warpGuard         // WARP 看护:内存超了重启、日志截短(见 warpguard.go)
 	pendingStats []model.Stats     // 旧数据面关闭后暂时无法落库的流量,下次启动继续记账
 	// 上一份"校验能过、真正启动却失败"的配置。同一份(或只有用户表不同的一份)在冷却期内不再拆掉
 	// 正在服务的数据面去重试 —— 见 reloadAllLockedWithForce 里的说明。
@@ -2206,6 +2207,7 @@ func Run(dbPath string) error {
 		{"流量奖励上报", r.rewardLoop},       // 登记了地址才报,每半小时一次
 		{"页面伪装端口", r.camoPortsLoop},    // 开着 camoPorts 时占上空着的 80 / 443,每 30 秒对一次账
 		{"握手目标看护", r.realityWatchLoop}, // 这台单独设了 Reality 握手目标时,每 20 分钟连一次
+		{"WARP 看护", r.warpGuardLoop},   // 面板装的 WARP:内存超了自动重启、日志太大截短,每 5 分钟看一次
 	} {
 		go keepRunning(l.name, l.fn, stopCheckpoint)
 	}

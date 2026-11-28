@@ -25,10 +25,23 @@ export function relayIPs() {
 // 在线 IP 里去掉中转机的地址(数设备用);relay 不传就现算
 export const deviceIPs = (ips, relay = relayIPs()) => (ips || []).filter(ip => !relay.has(String(ip).toLowerCase()));
 
+// 地址比对前规整:去掉方括号、小写(连接地址里的 IPv6 常带方括号,探测到的 IPv6 大小写不一)
+const normIP = s => String(s || '').trim().replace(/^\[|\]$/g, '').toLowerCase();
 export function serverOfIP(ip) {
-  if (!ip) return '';
+  const want = normIP(ip);
+  if (!want) return '';
   for (const n of state.nodes || []) {
-    if (n.publicIp === ip || n.publicIp6 === ip || n.addr === ip) return n.name || '';
+    if (normIP(n.publicIp) === want || normIP(n.publicIp6) === want || normIP(n.addr) === want) return n.name || '';
   }
   return '';
+}
+
+// viaOf 这个在线来源是不是你自己的某台服务器的地址;不是返回 null。
+//   relay = true   那台是中转入口(在中转机名单里):用户是经它的入口进来的,这个来源不占设备名额。
+//   relay = false  那台不是中转入口,只是来源地址正好是它:多半是用户在「经那台上网」的设备(虚拟机、旁路由)上又连了一条线路,
+//                  套了一层代理。这是他自己的连接:照常算一台设备,那台和这台各记各的流量(不会少记)。
+// 以前不分这两种,一律标成「⇄ 中转」(用户 11-29 看到虚拟机用户被标成中转,担心少计费)。
+export function viaOf(ip, relay = relayIPs()) {
+  const name = serverOfIP(ip);
+  return name ? { name, relay: relay.has(String(ip).toLowerCase()) } : null;
 }

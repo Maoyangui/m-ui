@@ -34,6 +34,10 @@ var localKeys = setOf(
 	"nodeMode", "nodeToken", "agentLedgerEpoch", "agentLedgerFresh", "userReloadPending", "secureReloadPending", "subRestartPending",
 	// 运维参数
 	"warpPort", "logEnabled", "coreLogLevel", "backupDir", "statsPingAt",
+	// WARP 看护的内存上限(各台机器内存不一样);Reality 偷自己那个回环站点的端口(每台自己挑的)
+	"warpMaxMemMb", "realitySelfPort",
+	// 首次安装时填的域名(启动后签一次证书就清掉)和那一轮的结果:是这台机器自己的事,带进副本的话备用机重启会去签主机的域名
+	"bootAcmeDomain", "bootAcmeResult",
 	// 防火墙里各台各自的:「放开系统防火墙」的记录(哪种防火墙、做了什么、备份在哪,撤销时照着还原)、
 	// m-ui 在系统防火墙里加过哪些放行、命令行暂停面板规则、主机实际连过来的地址
 	"fwOpened", "fwAllowed", "fwPaused", "fwPeers",
@@ -61,6 +65,8 @@ var globalKeys = setOf(
 	"tgExpiringDays", "tgOnQuota", "tgQuotaPercent", "tgOnRuleLimit", "tgOnUpstream", "tgOnUpstreamFollow", "tgOnCore", "tgOnReach", "tgOnCert",
 	"tgDaily", "tgDailyHour", "webhookUrl", "webhookSecret", "notifyOnce",
 	"reachAuto", "reachMinutes", "reachToken", "reachSkipNodes",
+	// WARP 上游改成只走 TCP 的一次性迁移做过了(上游表是全局的,接任的那台不用再做一遍)
+	"warpTcpOnlyDone",
 	"statsBucketSeconds", "trafficAge", "subLogAge", "auditAge",
 	"resellerEnabled", "backupHour", "backupKeep", "backupTelegram",
 	"totpEnabled", "totpSecret", "apiEnabled", "apiToken", "apiIpAllow", "apiIpList", "adminDefault", "sessionMaxAge",

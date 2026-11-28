@@ -13,6 +13,7 @@ import (
 	"github.com/Maoyangui/m-ui/database/model"
 	"github.com/Maoyangui/m-ui/logger"
 	"github.com/Maoyangui/m-ui/ops"
+	"github.com/Maoyangui/m-ui/runner"
 )
 
 func (s *Server) warpPort() int { return s.settingInt("warpPort", 40000) }
@@ -68,7 +69,8 @@ func (s *Server) handleOps(w http.ResponseWriter, r *http.Request) {
 		"status":       s.ops.Status(),
 		"warpPort":     s.warpPort(),
 		"warpUpstream": hasWarp,
-		"disk":         s.run.DiskStat(), // 磁盘占用的明细(清理磁盘那一栏用;读不到为 null)
+		"warpGuard":    s.run.WarpGuard(), // 看护看到的:占多少内存、超过多少自动重启、日志多大、自动重启过几次
+		"disk":         s.run.DiskStat(),  // 磁盘占用的明细(清理磁盘那一栏用;读不到为 null)
 		"params": map[string]interface{}{
 			"swapGb": s.settingInt("opsSwapGb", 2), "noFile": s.settingInt("opsNoFile", ops.DefaultNoFile),
 			"sysctl": sysctl, "defaultSysctl": ops.DefaultSysctl, "defaultNoFile": ops.DefaultNoFile,
@@ -210,8 +212,8 @@ func (s *Server) ensureWarpUpstream() (bool, error) {
 		}
 		return false, nil
 	}
-	opts, _ := json.Marshal(map[string]interface{}{"server": "127.0.0.1", "server_port": port})
-	up = model.Upstream{Name: "warp", Type: "socks", Options: opts}
+	// 只走 TCP:官方 WARP 的本地代理不收 UDP,让数据面自己拒掉,别每条 UDP 都去敲它一次(见 runner/warpguard.go)
+	up = model.Upstream{Name: "warp", Type: "socks", Options: runner.WarpUpstreamOptions(port)}
 	if err := s.db.Create(&up).Error; err != nil {
 		return false, err
 	}
