@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"strconv"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -154,6 +155,22 @@ type Node struct {
 	// 但不再放行用户 —— 它渲染数据面时不下发任何用户、不开中转入口,订阅里也不发它的节点。主机每分钟判定并写入,随快照下发。
 	// 老版本副机不认这个字段(照旧放行):额度到了要拦住它,只能用「自动停用」。
 	Suspended bool `json:"suspended,omitempty"`
+	// RealityMode / RealitySite 这台服务器上 Reality 线路的握手目标(用户 2026-11-29:不再只用大厂域名):
+	//   ""     跟线路里填的(默认)
+	//   "site" 用 RealitySite 这个站点 —— 多半是扫这台所在网段挑出来的邻居,SNI 指向的地址和这台在同一段
+	//   "self" 偷自己:SNI 是 RealitySite(这台证书上的域名),握手转到本机只听回环的伪装站
+	// 主机存、随快照发给每台:这台渲染入站、主机出订阅都按它。线路有没绑定服务器的自定义地址时不跟(见 render.RealityPerNode)。
+	// 0.8.3 之前的副机不认这两项:保存时要那台答得上新接口,所以设得上的一定认。
+	RealityMode string `json:"realityMode,omitempty"`
+	RealitySite string `json:"realitySite,omitempty"`
+}
+
+// RealitySNI 这台服务器自己的 Reality 握手域名;空 = 跟线路。
+func (n Node) RealitySNI() string {
+	if n.RealityMode != "site" && n.RealityMode != "self" {
+		return ""
+	}
+	return strings.TrimSpace(n.RealitySite)
 }
 
 // Serving 这台服务器现在给不给用户用:启用着,而且没有因为额度 / 到期被停止服务。

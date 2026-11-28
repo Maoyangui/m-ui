@@ -2,18 +2,16 @@ package web
 
 import (
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Maoyangui/m-ui/realityscan"
 	"github.com/Maoyangui/m-ui/safe"
 )
 
@@ -40,37 +38,11 @@ type realityResult struct {
 // checkRealityTarget 真连一次:TCP + TLS 1.3 握手,只给 X25519,要协商出 h2,证书要对得上域名。
 func checkRealityTarget(ctx context.Context, server string, port int) realityResult {
 	res := realityResult{Server: server, Port: port}
-	addr := net.JoinHostPort(server, strconv.Itoa(port))
-	start := time.Now()
-	var d net.Dialer
-	raw, err := d.DialContext(ctx, "tcp", addr)
-	if err != nil {
-		res.Error = "connect"
-		return res
+	res.Ms, res.Error = realityscan.Check(ctx, server, port, "", realityRoots)
+	res.OK = res.Error == ""
+	if !res.OK && res.Error != "h2" {
+		res.Ms = 0
 	}
-	defer raw.Close()
-	conn := tls.Client(raw, &tls.Config{
-		ServerName: server, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"},
-		CurvePreferences: []tls.CurveID{tls.X25519}, RootCAs: realityRoots,
-	})
-	if err := conn.HandshakeContext(ctx); err != nil {
-		var verr *tls.CertificateVerificationError
-		switch {
-		case ctx.Err() != nil: // 超时不是对方不支持
-			res.Error = "connect"
-		case errors.As(err, &verr):
-			res.Error = "cert"
-		default:
-			res.Error = "tls13"
-		}
-		return res
-	}
-	res.Ms = int(time.Since(start).Milliseconds())
-	if conn.ConnectionState().NegotiatedProtocol != "h2" {
-		res.Error = "h2"
-		return res
-	}
-	res.OK = true
 	return res
 }
 

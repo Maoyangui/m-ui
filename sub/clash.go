@@ -480,7 +480,7 @@ func lineToClashProxies(line model.Line, user model.User, a addr) []map[string]i
 			}
 		case "reality":
 			p["tls"] = true
-			p[sniKey] = tlsConf.Reality.HandshakeServer
+			p[sniKey] = realitySNI(line, tlsConf, a)
 			if fp == "" {
 				fp = "chrome"
 			}

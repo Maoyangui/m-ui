@@ -7,6 +7,7 @@ import { loadReach, reachCell, reachToolbar, refreshDetail, setNodes, setReachLi
 import { nodeIssues, trackUnsynced, diskLevel, diskPct, fwBad } from '../issues.js';
 import { loadHA, roleChip, haMenuItems, setHARefresh } from '../ha.js';
 import { updateButton, setUpdateListener } from '../nodeupdate.js';
+import { openNodeReality, setRealityListener, realityWhy } from '../nodereality.js';
 
 export const title = () => t('node.title');
 export const subtitle = () => t('node.subtitle');
@@ -21,6 +22,7 @@ setNodes(() => data.nodes);
 setReachListener(() => { renderReachBar(); renderRows(); refreshDetail(); });
 setHARefresh(() => renderRows());
 setUpdateListener(() => renderUpdateBar(), () => { tick().catch(() => {}); });
+setRealityListener(() => { tick().catch(() => {}); load('nodes').catch(() => {}); });
 
 export async function render(el) {
   const hp = takeHashParams('nodes'); // 概况、提示条的「查看」:#/nodes?f=bad
@@ -264,18 +266,24 @@ function fwBadge(f) {
   return ` <a class="badge warn" href="#/fw" title="${esc(f.error ? trErr(f.error) : t('fw.d.rules.noengine'))}">${esc(t('node.fwBad'))}</a>`;
 }
 
+// 这台自己的 Reality 握手目标连不上了(每台自己看护,连续两次没过才报):这台上的 Reality 线路这时连不上
+function realityBadge(n, code) {
+  if (!code || !n.realityMode) return '';
+  return ` <button type="button" class="badge danger" data-act="node.reality" data-id="${n.id}" title="${esc(t('rt.badTip', { site: n.realitySite || '', why: realityWhy(code) }))}">${esc(t('rt.bad'))}</button>`;
+}
+
 function coreCell(n) {
   const sub = parts => { const p = parts.filter(Boolean); return p.length ? `<div class="sub-cell">${p.join(' · ')}</div>` : ''; };
   if (n.isLocal) {
     const rl = state.status.reload || {};
     return badge(state.status.coreRunning ? t('dash.running') : t('dash.stopped'), state.status.coreRunning ? 'ok' : 'danger')
-      + reloadBadge(rl.at && !rl.ok ? `${trErr(rl.op)}: ${trErr(rl.error)}` : '') + certFailBadge(n) + blockedBadge(state.status.blocked) + fwBadge(state.status.fw)
+      + reloadBadge(rl.at && !rl.ok ? `${trErr(rl.op)}: ${trErr(rl.error)}` : '') + certFailBadge(n) + blockedBadge(state.status.blocked) + fwBadge(state.status.fw) + realityBadge(n, state.status.realityError)
       + sub([diskText(state.status.disk)]);
   }
   const s = n.status || {};
   if (!s.ok) return '—';
   return badge(s.coreRunning ? t('dash.running') : t('dash.stopped'), s.coreRunning ? 'ok' : 'danger')
-    + reloadBadge(s.reloadError) + certFailBadge(n) + blockedBadge(s.blocked) + fwBadge(s.fw)
+    + reloadBadge(s.reloadError) + certFailBadge(n) + blockedBadge(s.blocked) + fwBadge(s.fw) + realityBadge(n, s.realityError)
     + sub([s.uptime ? `<span title="${esc(fmtDuration(s.uptime))}">${esc(upShort(s.uptime))}</span>` : '', s.certDays !== undefined ? certDaysText(s.certDays) : '', diskText(s.disk)]);
 }
 
@@ -286,6 +294,7 @@ function actionsCell(n) {
     `<button data-act="node.quota" data-id="${n.id}">${t('nq.menu')}</button>`, // 没设过额度的服务器行里没有用量条,入口在这里(和编辑框里是同一段)
     n.isLocal || !n.enabled ? '' : `<button data-act="node.push" data-id="${n.id}">${t('node.push')}</button>`,
     n.isLocal || !n.certFp ? '' : `<button data-act="node.resetCert" data-id="${n.id}" title="${esc(n.certFp)}">${t('node.resetCert')}</button>`,
+    n.isLocal || n.enabled ? `<button data-act="node.reality" data-id="${n.id}">${t('rt.menu')}</button>` : '', // 这台自己的 Reality 握手目标(邻居站点 / 自己的域名)
     n.isLocal || n.enabled ? `<button data-act="node.diskClean" data-id="${n.id}">${t('node.diskClean')}</button>` : '',
     haMenuItems(n),
     n.isLocal ? '' : `<hr><button class="danger" data-act="node.del" data-id="${n.id}">${t('common.delete')}</button>`,
@@ -312,6 +321,7 @@ function nodeBad(n) {
     const v6 = v6Of(n.id);
     if (v6 && (v6.state === 'down' || v6.state === 'cndown')) return true;
   }
+  if (n.realityMode && (n.isLocal ? state.status.realityError : (n.status || {}).realityError)) return true;
   if ((state.status.certAlerts || []).some(a => (a.nodeId || 0) === (n.isLocal ? 0 : n.id))) return true;
   return certFailBadge(n) !== '';
 }
@@ -562,6 +572,7 @@ registerActions({
     finally { btn.disabled = false; }
   },
   'node.diskClean': id => openDiskClean(Number(id)),
+  'node.reality': id => { const n = data.nodes.find(x => x.id === Number(id)); if (n) openNodeReality(n); },
   'node.push': async (id, btn) => {
     btn.disabled = true;
     try { await post(`nodes/${id}/push`, undefined, SLOW); toast(t('node.pushed'), 'ok'); data = await get('nodes'); renderRows(); }

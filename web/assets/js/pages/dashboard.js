@@ -306,6 +306,8 @@ function attnItems() {
   if (dl) add(1.5, dl, { cat: 'disk', title: t('dash.attn.disk.' + dl, { pct: diskPct(s.disk), free: fmtBytes(s.disk.free, 1) }), names: diskHogs(s.disk), go: '#/ops', goText: t('dash.attn.goOps') });
   // 1c 本机的防火墙:面板规则没落下去、或者 m-ui 的端口在系统防火墙里没放行成(副机的在「服务器」那一项里报)
   if (fwBad(s.fw)) add(1.6, 'warn', { cat: 'fw', title: t('dash.attn.fw'), names: s.fw.error ? trErr(s.fw.error) : t('fw.d.rules.noengine'), go: '#/fw' });
+  // 1d 本机自己的 Reality 握手目标连不上了(副机的在「服务器」那一项里报):本机上的 Reality 线路这时连不上
+  if (s.realityError) add(1.7, 'bad', { cat: 'nodes', title: t('dash.attn.reality'), names: t('line.reality.bad.' + s.realityError), go: '#/nodes?f=bad', goText: t('dash.attn.realityGo') });
   // 2 主机容灾(字段存在才有)
   const ha = haRows(s.ha);
   if (ha) add(2, ha.sev, { ...ha, cat: 'ha' });

@@ -32,6 +32,14 @@ test('nodeIssues:离线时只报离线;在线时按严重程度列出各项;本�
   assert.deepEqual(I.nodeIssues(many).map(x => x.code), ['coreStopped', 'reloadErr', 'ledger', 'unsynced', 'version']);
   assert.deepEqual(I.nodeIssues(many).map(x => x.sev), ['bad', 'bad', 'bad', 'warn', 'warn']);
   assert.deepEqual(I.nodeIssues(on('c')), []);
+  // 这台自己的 Reality 握手目标连不上:红的(它上面的 Reality 线路这时连不上);没单独设过握手目标的、正常的不算
+  assert.deepEqual(I.nodeIssues({ ...on('r', { realityError: 'connect' }), realityMode: 'site', realitySite: 'shop.example.jp' }), [{ code: 'reality', sev: 'bad' }]);
+  assert.deepEqual(I.nodeIssues({ ...on('r'), realityMode: 'site', realitySite: 'shop.example.jp' }), []);
+  assert.deepEqual(I.nodeIssues(on('r', { realityError: 'connect' })), []);
+  const rs = I.summarizeNodes({ nodes: [{ ...on('r', { realityError: 'cert' }), realityMode: 'self', realitySite: 'n1.example.com' }, on('ok')] });
+  assert.deepEqual(rs.byCode.reality, ['r']);
+  assert.equal(rs.fault, 1);
+  assert.equal(rs.red, 1);
   // 防火墙:规则没落成 / 端口没放行成算一项(提醒级);这台没有 nft / iptables、又有规则管到它也算;命令行特意暂停的、老版本没报的不算
   assert.deepEqual(I.nodeIssues(on('d', { fw: { engine: 'nft', rules: 2, error: 'nft: syntax error' } })), [{ code: 'fw', sev: 'warn' }]);
   assert.deepEqual(I.nodeIssues(on('d', { fw: { engine: '', rules: 1 } })).map(x => x.code), ['fw']);

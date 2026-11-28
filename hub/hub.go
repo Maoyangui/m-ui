@@ -486,6 +486,17 @@ func ApplySnapshot(db *gorm.DB, snap Snapshot) (linesChanged, upstreamsChanged b
 				linesChanged = true
 			}
 		}
+		// 本机自己的 Reality 握手目标换了(model.Node.RealityMode / RealitySite):Reality 入站的 server_name、握手转到哪儿都跟着变,
+		// 只热更新用户表动不到入站,同样按线路变了处理。别的服务器的换了不用:本机的入站不看它
+		var old model.Node
+		if err := db.Select("reality_mode", "reality_site").Where("id = ?", snap.SelfNodeId).Limit(1).Find(&old).Error; err != nil {
+			return false, false, err
+		}
+		for _, n := range snap.Nodes {
+			if n.Id == snap.SelfNodeId && (n.RealityMode != old.RealityMode || n.RealitySite != old.RealitySite) {
+				linesChanged = true
+			}
+		}
 	}
 
 	// gorm 对带 default:true 的 bool 字段:Create 时零值 false 会写成默认 true,并把 true 回填进结构体。
@@ -773,6 +784,7 @@ type Report struct {
 	LedgerKept      bool                           `json:"ledgerKept,omitempty"`   // 本版起的副机:应用快照不整本清账(同 agent/apply 确认里的 ledgerKept);老副机不报
 	ServicePorts    []model.ServicePort            `json:"servicePorts,omitempty"` // 副机自己监听的面板 / 订阅端口(老副机不报)
 	Blocked         []model.BlockedInbound         `json:"blocked,omitempty"`      // 端口被那台机器上别的程序占着、因此没开的入站(老副机不报)
+	RealityError    string                         `json:"realityError,omitempty"` // 这台自己的 Reality 握手目标连不上的原因代码(老副机不报)
 	// 以下几项老副机都不报(零值),主机按老办法处理
 	Sequence    uint64 `json:"sequence,omitempty"`    // 副机库里那份快照的推送序号
 	KickPending bool   `json:"kickPending,omitempty"` // 还有旧凭据上的连接没踢完(下次应用时接着踢)
@@ -936,9 +948,11 @@ type NodeStatus struct {
 	// Fw 副机最近一份报告里的防火墙状况(老副机不报为空:它那里面板规则落不下去)
 	Fw *model.FwState `json:"fw,omitempty"`
 	// Blocked 这台上因为端口被别的程序占着没开的入站(中转入口 / 线路);空 = 没有
-	Blocked         []model.BlockedInbound `json:"blocked,omitempty"`
-	diskAlerted     string                 // 已经为磁盘发过哪一级的告警(model.DiskWarn / DiskBad;恢复后清空)
-	applyGzip       bool                   // 副机报过收得了 gzip 压缩的快照
+	Blocked []model.BlockedInbound `json:"blocked,omitempty"`
+	// RealityError 这台自己的 Reality 握手目标连不上的原因代码(connect / tls13 / h2 / cert);空 = 正常、没单独设、或老副机不报
+	RealityError    string `json:"realityError,omitempty"`
+	diskAlerted     string // 已经为磁盘发过哪一级的告警(model.DiskWarn / DiskBad;恢复后清空)
+	applyGzip       bool   // 副机报过收得了 gzip 压缩的快照
 	alerted         bool
 	failSince       int64 // 这一轮连续失败从什么时候开始;0 = 正常
 	unsyncedSince   int64 // 在线但配置没同步上从什么时候开始;0 = 已同步或不在线
@@ -1884,6 +1898,7 @@ func (h *Hub) setStatus(n model.Node, ok bool, errStr string, rep *Report) {
 		st.Version, st.Hostname, st.CoreRunning, st.Uptime, st.Revision, st.CertDays = rep.Version, rep.Hostname, rep.CoreRunning, rep.Uptime, rep.Revision, rep.CertDays
 		st.LedgerFails, st.applyGzip, st.HA, st.Disk = rep.LedgerFails, rep.ApplyGzip, rep.HA, rep.Disk
 		st.Blocked = rep.Blocked
+		st.RealityError = rep.RealityError
 		st.Fw = rep.Fw
 		h.saveNodeCerts(n, rep.Certs)
 		h.saveNodeServicePorts(n, rep.ServicePorts)
@@ -2968,6 +2983,15 @@ type FwReply struct {
 	State model.FwState `json:"state"`
 	Ports []string      `json:"ports"`           // 这台上 m-ui 要对外开的端口("443/tcp")
 	Error string        `json:"error,omitempty"` // 这次动作没成的原因(状态照样返回)
+}
+
+// Reality 问副机它自己的 Reality 握手目标的状况(GET:能不能偷自己、扫描进度 / 结果),或让它扫自己的网段、
+// 从它那里连一次某个站点(POST {action: scan | check});返回原样回复(见 web 的 nodeRealityState / realityResult)。
+// 0.8.3 之前的副机没有这个接口:404(IsNotFound)。
+func (h *Hub) Reality(n model.Node, method string, body interface{}) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := h.requestTimeout(n, method, "reality", body, &out, 15*time.Second)
+	return out, err
 }
 
 // Update 让副机检查更新(check)、开始更新(run)或问进度(status),返回副机的原样回复(见 web 的 updateState)。

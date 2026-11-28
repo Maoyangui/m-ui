@@ -30,9 +30,9 @@ import (
 // 凭据是「可发现」的(residentKey required):登录时不用先报用户名、服务端也不用把凭据 id 发给没登录的人。
 
 const (
-	passkeyMax     = 10               // 一个管理员最多绑几把
-	passkeyChalTTL = 5 * time.Minute  // 一次挑战码的有效期
-	passkeyChalMax = 2000             // 同时最多存多少个没用掉的挑战码(登录页谁都能要,封顶)
+	passkeyMax     = 10              // 一个管理员最多绑几把
+	passkeyChalTTL = 5 * time.Minute // 一次挑战码的有效期
+	passkeyChalMax = 2000            // 同时最多存多少个没用掉的挑战码(登录页谁都能要,封顶)
 	passkeyNameMax = 40
 )
 

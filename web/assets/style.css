@@ -2316,6 +2316,29 @@ p.hint + .nu-list, p.hint + .check-list.nu-list { margin-top: .7rem; }
 .nu-rest > .nu-list { background: transparent; }
 .nu-rest > summary:hover { color: var(--text); }
 #nu-acts { margin-top: .7rem; }
+/* 服务器页「Reality 握手目标」弹框:三选一的分段,下面是那一种的内容;扫描结果一行一个站点(点了选用) */
+.rt-seg { margin: .75rem 0 .9rem; }
+.rt-pane { min-height: 3.2rem; }
+.rt-site > input { flex: 1 1 auto; min-width: 0; }
+.rt-scan { margin-top: .8rem; }
+.rt-scan > .row { gap: .6rem; align-items: center; }
+.rt-scan > .row > .muted { min-width: 0; }
+.rt-cands { display: flex; flex-direction: column; gap: .15rem; margin-top: .6rem; padding: .4rem; max-height: min(38vh, 17rem); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.rt-cand { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: .6rem; row-gap: .1rem; align-items: center; padding: .42rem .6rem; border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.rt-cand:hover { background: var(--surface); }
+.rt-cand.on { background: var(--surface); border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+.rt-dot { grid-column: 1; grid-row: 1 / span 2; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: var(--surface); }
+.rt-cand.on > .rt-dot { border-color: var(--primary); background: radial-gradient(circle, var(--primary) 0 4px, var(--surface) 4.5px); }
+.rt-cand > b { grid-column: 2; grid-row: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-cand > .badge { grid-column: 3; grid-row: 1 / span 2; }
+.rt-meta { grid-column: 2; grid-row: 2; min-width: 0; color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rt-scan .link-btn { color: var(--primary-text); }
+.rt-scan .link-btn:hover { text-decoration: underline; }
+.rt-self > b { font-family: var(--mono); font-size: var(--fs-base); }
+.rt-scope { margin-top: .9rem; }
+.rt-warn { margin-top: .35rem; }
+button.badge[data-act="node.reality"] { font-family: inherit; cursor: pointer; }
+.ln-hs-nodes { margin-top: .35rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 设置页「巡检的服务器」:像下拉框的一个按钮(写着现在几台),点开小弹框勾选 */
 .btn.pick-btn { justify-content: space-between; min-width: 9.5rem; font-weight: 400; font-variant-numeric: tabular-nums; }
 .btn.pick-btn > .i-chev { opacity: .55; }

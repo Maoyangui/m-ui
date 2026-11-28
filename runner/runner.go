@@ -85,6 +85,9 @@ type Runner struct {
 	applied      map[string]string // 数据面当前生效的出站(tag → JSON),供上游热更新做差异
 	appliedRaw   []byte            // 数据面当前生效的完整配置,渲染结果相同则不重启
 	camo         camoState         // 页面伪装:伪装站的缓存、80 / 443 的监听(见 camo.go)
+	selfSteal    selfSteal         // Reality 偷自己:回环上的 HTTPS 站(见 reality_node.go)
+	realityScan  realityScan       // Reality 邻居站点的扫描进度与结果
+	realityWatch realityWatch      // Reality 握手目标的看护(连不上报给主机)
 	pendingStats []model.Stats     // 旧数据面关闭后暂时无法落库的流量,下次启动继续记账
 	// 上一份"校验能过、真正启动却失败"的配置。同一份(或只有用户表不同的一份)在冷却期内不再拆掉
 	// 正在服务的数据面去重试 —— 见 reloadAllLockedWithForce 里的说明。
@@ -553,8 +556,12 @@ func (r *Runner) setting(key string) string {
 	return v
 }
 
-// nodeCert 读取本机证书材料(各机各签,路径固定)。
-func (r *Runner) nodeCert() render.NodeCert { return NodeCertOf(r.db) }
+// nodeCert 读取本机证书材料(各机各签,路径固定)。这台设成了 Reality 偷自己时,先把回环上的站点开好
+// (入站里写的是它的端口:配置生效之前一定已经有人在听)。
+func (r *Runner) nodeCert() render.NodeCert {
+	r.selfStealSync()
+	return NodeCertOf(r.db)
+}
 
 // NodeCertOf 按库里的设置取本机数据面证书材料:运行时和 m-ui render 共用这一份,校验的就是实际要跑的配置。
 // 数据面证书优先用 certFile/keyFile(证书页签发的固定路径),未设置时回落到面板证书,兼容从旧库导入的配置;
@@ -574,6 +581,7 @@ func NodeCertOf(db *gorm.DB) render.NodeCert {
 		CertPath:   certPath,
 		KeyPath:    keyPath,
 		Named:      namedCertsOf(db),
+		Reality:    nodeRealityOf(db, get),
 	}
 }
 
@@ -1804,6 +1812,7 @@ func (r *Runner) GroupState() map[string]hub.GroupState {
 
 func (r *Runner) Stop() {
 	r.stopping.Store(true)
+	r.selfStealClose()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.core.Stop(); err != nil {
@@ -2193,9 +2202,10 @@ func Run(dbPath string) error {
 		{"库检查点", r.checkpointLoop}, {"证书续期", r.certLoop}, {"线路上游", r.relayLoop}, {"运行统计", r.pingLoop}, {"定时备份", r.backupLoop},
 		{"公网 IP 探测", r.publicIPLoop}, {"外部订阅刷新", r.extLoop}, {"凭据撤销重试", r.secureReloadLoop}, {"用户热更新重试", r.userReloadLoop},
 		{"数据面看护", r.coreWatchLoop}, {"中转入口跟进", r.forwardWatchLoop}, {"被占端口重试", r.blockedRetryLoop}, {"磁盘巡检", r.diskLoop},
-		{"防火墙对账", r.fwLoop},         // 开机先对一次账(面板规则、放开时加的那条),之后每 30 秒看一次
-		{"流量奖励上报", r.rewardLoop},    // 登记了地址才报,每半小时一次
-		{"页面伪装端口", r.camoPortsLoop}, // 开着 camoPorts 时占上空着的 80 / 443,每 30 秒对一次账
+		{"防火墙对账", r.fwLoop},            // 开机先对一次账(面板规则、放开时加的那条),之后每 30 秒看一次
+		{"流量奖励上报", r.rewardLoop},       // 登记了地址才报,每半小时一次
+		{"页面伪装端口", r.camoPortsLoop},    // 开着 camoPorts 时占上空着的 80 / 443,每 30 秒对一次账
+		{"握手目标看护", r.realityWatchLoop}, // 这台单独设了 Reality 握手目标时,每 20 分钟连一次
 	} {
 		go keepRunning(l.name, l.fn, stopCheckpoint)
 	}

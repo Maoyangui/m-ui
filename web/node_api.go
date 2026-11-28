@@ -219,6 +219,10 @@ func (s *Server) handleNodeItem(w http.ResponseWriter, r *http.Request) {
 		s.handleNodeQuota(w, r, node, rest[2:])
 		return
 	}
+	if len(rest) == 2 && rest[1] == "reality" { // 这台自己的 Reality 握手目标:nodes/{id}/reality
+		s.handleNodeReality(w, r, node)
+		return
+	}
 	if len(rest) == 2 {
 		switch rest[1] {
 		case "test":

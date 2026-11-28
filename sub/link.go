@@ -33,6 +33,17 @@ type Entry struct {
 	Certs map[string]model.CertBrief
 	// InsecureFixed 设置里强制了"允许不安全"开或关:不再按证书判断。
 	InsecureFixed bool
+	// RealitySNI 这台服务器自己的 Reality 握手域名(model.Node.RealitySNI);空 = 跟线路里填的。
+	RealitySNI string
+}
+
+// realitySNI 这条 Reality 线路在这个地址上客户端要带的 SNI:地址落在一台有自己握手目标的服务器上、线路又跟服务器走时用那台的,
+// 否则是线路里填的。和每台渲染入站用的是同一个判断(render.RealityPerNode)。
+func realitySNI(line model.Line, c render.TLSConfig, a addr) string {
+	if a.rsni != "" && render.RealityPerNode(line) {
+		return a.rsni
+	}
+	return c.Reality.HandshakeServer
 }
 
 // certAddr 这条线路在这台服务器上实际用哪张证书,SNI 与"允许不安全"就跟着它走:单独选了且这台有的用那张,
@@ -177,6 +188,8 @@ type addr struct {
 	// 自定义地址的备注是用户写的,不动。srvRatio = 拼后缀时用的服务器倍率。
 	autoRatio bool
 	srvRatio  float64
+	// rsni 这个地址落在的那台服务器自己的 Reality 握手域名(Entry.RealitySNI);中转入口跟出口那台。空 = 跟线路
+	rsni string
 }
 
 // ratioSuffix 节点名末尾的倍率标记;1 倍(或没设)不标。
@@ -262,7 +275,7 @@ func forwardAddrs(line model.Line, entries []Entry, allowed map[uint]bool) []add
 		if name == "" {
 			name = host
 		}
-		a := certAddr(addr{server: host, port: f.Port, sni: exit.SNI, insecure: exit.Insecure, relay: true, fwd: f.Id}, line, exit)
+		a := certAddr(addr{server: host, port: f.Port, sni: exit.SNI, insecure: exit.Insecure, relay: true, fwd: f.Id, rsni: exit.RealitySNI}, line, exit)
 		ratio := ""
 		if exit.Ratio > 0 && exit.Ratio != 1 {
 			ratio = " x" + strconv.FormatFloat(exit.Ratio, 'f', -1, 64)
@@ -314,6 +327,7 @@ func resolveAddrs(line model.Line, entries []Entry, allowed map[uint]bool) []add
 			a := addr{server: model.BareHost(c.Server), port: port, sni: c.SNI, remark: c.Remark, insecure: insecure, node: c.NodeId}
 			if e, ok := byNode[c.NodeId]; ok {
 				a = customCertAddr(a, line, e)
+				a.rsni = e.RealitySNI
 			}
 			out = append(out, a)
 		}
@@ -339,7 +353,7 @@ func resolveAddrs(line model.Line, entries []Entry, allowed map[uint]bool) []add
 				host = e.IP6
 			}
 		}
-		out = append(out, certAddr(addr{server: host, port: line.Port, sni: e.SNI, remark: e.Suffix, insecure: e.Insecure, node: e.NodeId, autoRatio: true, srvRatio: e.Ratio}, line, e))
+		out = append(out, certAddr(addr{server: host, port: line.Port, sni: e.SNI, remark: e.Suffix, insecure: e.Insecure, node: e.NodeId, autoRatio: true, srvRatio: e.Ratio, rsni: e.RealitySNI}, line, e))
 	}
 	return out
 }
@@ -539,7 +553,7 @@ func tlsQuery(line model.Line, a addr) []string {
 			"pbk=" + url.QueryEscape(c.Reality.PublicKey),
 			"sid=" + url.QueryEscape(sid),
 			"fp=" + url.QueryEscape(fp),
-			"sni=" + url.QueryEscape(c.Reality.HandshakeServer),
+			"sni=" + url.QueryEscape(realitySNI(line, c, a)),
 		}
 	}
 	return nil

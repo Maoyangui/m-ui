@@ -27,10 +27,10 @@ import (
 )
 
 const (
-	unitPath    = "/etc/systemd/system/m-ui.service"
-	binPath     = "/usr/local/bin/m-ui"
-	repoAPI     = "https://api.github.com/repos/" + brand.RepoPath + "/releases/latest"
-	defaultDB   = "/etc/m-ui/m-ui.db"
+	unitPath  = "/etc/systemd/system/m-ui.service"
+	binPath   = "/usr/local/bin/m-ui"
+	repoAPI   = "https://api.github.com/repos/" + brand.RepoPath + "/releases/latest"
+	defaultDB = "/etc/m-ui/m-ui.db"
 )
 
 var reExecDB = regexp.MustCompile(`-db\s+(\S+)`)

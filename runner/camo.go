@@ -609,7 +609,7 @@ func (r *Runner) camoCertFiles() []camoCertFile {
 		seen[cert] = true
 		out = append(out, camoCertFile{cert, key})
 	}
-	nc := r.nodeCert() // 线路默认证书;没设时和数据面一样回落到面板证书
+	nc := NodeCertOf(r.db) // 线路默认证书;没设时和数据面一样回落到面板证书(不走 r.nodeCert:它会回头来同步偷自己的站点)
 	add(nc.CertPath, nc.KeyPath)
 	named := namedCertsOf(r.db)
 	names := make([]string, 0, len(named))

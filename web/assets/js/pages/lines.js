@@ -516,7 +516,7 @@ function dynSection(protocol, tls, tr, o) {
     <input type="hidden" id="f-tlsmode" value="${esc(mode)}">
     <div class="form-grid cols-4 ln-dyn">
       <div id="f-cert-wrap" class="span-2" ${mode === 'cert' ? '' : 'hidden'}>${fieldBox(t('line.cert'), `<input type="hidden" id="f-cert" value="${esc(tls.cert || '')}"><button type="button" class="btn cert-pick-btn" data-act="line.pickCert" id="f-cert-btn" title="${esc(t('line.certHelp'))}"><span id="f-cert-label">${esc(tls.cert ? certLabel(tls.cert) : t('line.certDefault'))}</span><i class="i i-chev"></i></button>`)}</div>
-      <div class="span-2 ln-reality" ${mode === 'reality' ? '' : 'hidden'}>${fieldBox(t('line.reality.server'), `<div class="row ln-hs"><input id="f-hs" value="${esc(r.handshake_server || 'www.microsoft.com')}" spellcheck="false" autocomplete="off" title="${esc(t('line.reality.serverHelp'))}"><input id="f-hsport" type="number" min="1" max="65535" value="${r.handshake_port || 443}" aria-label="${esc(t('line.reality.port'))}" title="${esc(t('line.reality.port'))}"><button type="button" class="btn" data-act="line.realityCheck">${t('line.reality.check')}</button><button type="button" class="btn" data-act="line.realityPick">${t('line.reality.pick')}</button></div><div id="f-hs-res" class="hint" hidden></div>`)}</div>
+      <div class="span-2 ln-reality" ${mode === 'reality' ? '' : 'hidden'}>${fieldBox(t('line.reality.server'), `<div class="row ln-hs"><input id="f-hs" value="${esc(r.handshake_server || 'www.microsoft.com')}" spellcheck="false" autocomplete="off" title="${esc(t('line.reality.serverHelp'))}"><input id="f-hsport" type="number" min="1" max="65535" value="${r.handshake_port || 443}" aria-label="${esc(t('line.reality.port'))}" title="${esc(t('line.reality.port'))}"><button type="button" class="btn" data-act="line.realityCheck">${t('line.reality.check')}</button><button type="button" class="btn" data-act="line.realityPick">${t('line.reality.pick')}</button></div><div id="f-hs-res" class="hint" hidden></div>${realityNodesNote()}`)}</div>
       <div id="f-fp-wrap" ${mode === 'none' ? 'hidden' : ''}>${field(t('line.fp'), sel('f-fp', ['', ...FPS], tls.fingerprint || '', { '': t('common.default') }))}</div>
       ${spec.transport ? field(t('line.transport.type'), `<select id="f-trtype" title="${esc(t('line.transportHelp'))}">${trTypes.map(x => `<option value="${x}" ${type === x ? 'selected' : ''}>${esc(x === 'tcp' ? t('line.transport.tcp') : x)}</option>`).join('')}</select>`) : ''}
       ${spec.transport ? `<div id="f-tr-fields" class="form-grid cols-2 span-2" ${trFields ? '' : 'hidden'}>${trFields}</div>` : ''}
@@ -1849,6 +1849,13 @@ async function refreshLineDetail() {
 }
 
 const realityText = r => r.ok ? t('line.reality.ok', { ms: r.ms }) : t('line.reality.bad.' + (r.error || 'connect'));
+// 握手目标下面的一行:哪几台服务器用的是它们自己的(服务器页 → 更多 → Reality 握手目标);一台都没设时只是一句说明
+function realityNodesNote() {
+  const own = (state.nodes || []).filter(n => (n.isLocal || n.enabled) && n.realityMode && n.realitySite);
+  if (!own.length) return `<div class="hint xp">${esc(t('line.reality.perNodeTip'))}</div>`;
+  const list = own.map(n => `${n.name} → ${n.realitySite}`).join(t('node.sep'));
+  return `<div class="hint ln-hs-nodes" title="${esc(t('line.reality.perNodeTip'))}">${esc(t('line.reality.perNode', { list }))}</div>`;
+}
 
 registerActions({
   'line.proto': id => { protoFilter = id || ''; renderRows(); },

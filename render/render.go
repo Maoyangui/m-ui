@@ -25,6 +25,36 @@ type NodeCert struct {
 	KeyPath    string
 	// Named 这台服务器的证书库:线路单独选了证书时按名字找;这台没有那张就用上面的默认证书,不让整份配置起不来。
 	Named map[string]NodeCert
+	// Reality 这台服务器自己的 Reality 握手目标(model.Node.RealityMode / RealitySite);SNI 为空 = 跟线路里填的。
+	Reality NodeReality
+}
+
+// NodeReality 一台服务器自己的 Reality 握手目标。
+type NodeReality struct {
+	SNI    string // 入站的 server_name,也是客户端要带的 SNI
+	Server string // 握手转到哪儿:站点域名;偷自己时是 127.0.0.1
+	Port   int
+}
+
+// RealityPerNode 这条线路的握手目标跟不跟服务器走:Reality 线路都跟,除非它有「没绑定服务器」的自定义地址 ——
+// 那样的地址(CDN、负载均衡、端口映射)落到哪台上只有管理员知道,各台 SNI 不一样就有的通有的不通,所以整条线路仍用线路里填的。
+// 渲染入站(每台自己)和出订阅(主机)都按这一个判断,两边才对得上。
+func RealityPerNode(line model.Line) bool {
+	if ParseTLS(line).Mode != "reality" {
+		return false
+	}
+	var custom []struct {
+		NodeId uint `json:"node_id"`
+	}
+	if len(line.Addrs) > 0 {
+		_ = json.Unmarshal(line.Addrs, &custom)
+	}
+	for _, c := range custom {
+		if c.NodeId == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // TLSConfig 是 Line.Tls 的结构。mode 为空时按协议取默认。
@@ -446,11 +476,15 @@ func inboundBase(line model.Line, cert NodeCert) (map[string]interface{}, error)
 		if len(shortIDs) == 0 {
 			shortIDs = []string{""}
 		}
+		sni, hs := r.HandshakeServer, r.HandshakeServer
+		if nr := cert.Reality; nr.SNI != "" && nr.Server != "" && nr.Port > 0 && RealityPerNode(line) {
+			sni, hs, port = nr.SNI, nr.Server, nr.Port // 这台服务器有自己的握手目标(邻居站点 / 偷自己)
+		}
 		inbound["tls"] = map[string]interface{}{
-			"enabled": true, "server_name": r.HandshakeServer,
+			"enabled": true, "server_name": sni,
 			"reality": map[string]interface{}{
 				"enabled":     true,
-				"handshake":   map[string]interface{}{"server": r.HandshakeServer, "server_port": port},
+				"handshake":   map[string]interface{}{"server": hs, "server_port": port},
 				"private_key": r.PrivateKey,
 				"short_id":    shortIDs,
 			},

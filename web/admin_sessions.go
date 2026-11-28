@@ -19,9 +19,9 @@ import (
 // 登录日志:历史上每一次登录(成功的、失败的),时间 / IP / 浏览器,只留最近 model.AdminLoginKeep 条。
 
 const (
-	maxUALen       = 300          // 浏览器标识最长存多少个字符(再长的截掉:谁都能随便写)
-	sessionSeenGap = time.Minute  // 「最近活动」多久落一次库(每个请求都写的话就是每个请求多一次写库)
-	loginListMax   = 200          // 登录日志一次最多给多少条
+	maxUALen       = 300         // 浏览器标识最长存多少个字符(再长的截掉:谁都能随便写)
+	sessionSeenGap = time.Minute // 「最近活动」多久落一次库(每个请求都写的话就是每个请求多一次写库)
+	loginListMax   = 200         // 登录日志一次最多给多少条
 )
 
 func clipUA(r *http.Request) string {

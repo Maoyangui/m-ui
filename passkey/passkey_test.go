@@ -279,13 +279,13 @@ func TestBadKeys(t *testing.T) {
 	x := make([]byte, 32)
 	x[31] = 1
 	bad := [][]byte{
-		cb([][2]interface{}{{1, 2}, {3, AlgES256}, {-1, 1}, {-2, x}, {-3, x}}),                          // 不在曲线上的点
-		cb([][2]interface{}{{1, 2}, {3, AlgES256}, {-1, 2}, {-2, x}, {-3, x}}),                          // P-384
-		cb([][2]interface{}{{1, 2}, {3, AlgES256}, {-1, 1}, {-2, x[:31]}, {-3, x}}),                     // 坐标短一字节
-		cb([][2]interface{}{{1, 1}, {3, AlgEdDSA}, {-1, 6}, {-2, x[:31]}}),                              // Ed25519 短一字节
-		cb([][2]interface{}{{1, 3}, {3, AlgRS256}, {-1, make([]byte, 128)}, {-2, []byte{1, 0, 1}}}),     // RSA 1024
-		cb([][2]interface{}{{1, 3}, {3, AlgRS256}, {-1, make([]byte, 256)}, {-2, []byte{2}}}),           // 偶数指数
-		cb([][2]interface{}{{1, 2}, {3, -35}, {-1, 2}, {-2, x}, {-3, x}}),                               // ES384
+		cb([][2]interface{}{{1, 2}, {3, AlgES256}, {-1, 1}, {-2, x}, {-3, x}}),                      // 不在曲线上的点
+		cb([][2]interface{}{{1, 2}, {3, AlgES256}, {-1, 2}, {-2, x}, {-3, x}}),                      // P-384
+		cb([][2]interface{}{{1, 2}, {3, AlgES256}, {-1, 1}, {-2, x[:31]}, {-3, x}}),                 // 坐标短一字节
+		cb([][2]interface{}{{1, 1}, {3, AlgEdDSA}, {-1, 6}, {-2, x[:31]}}),                          // Ed25519 短一字节
+		cb([][2]interface{}{{1, 3}, {3, AlgRS256}, {-1, make([]byte, 128)}, {-2, []byte{1, 0, 1}}}), // RSA 1024
+		cb([][2]interface{}{{1, 3}, {3, AlgRS256}, {-1, make([]byte, 256)}, {-2, []byte{2}}}),       // 偶数指数
+		cb([][2]interface{}{{1, 2}, {3, -35}, {-1, 2}, {-2, x}, {-3, x}}),                           // ES384
 		cb("not a map"), // 不是映射
 	}
 	for i, k := range bad {

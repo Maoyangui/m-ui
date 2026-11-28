@@ -61,7 +61,7 @@ type session struct {
 	exp      time.Time
 	// 管理员页「已登录设备」用(见 admin_sessions.go):登录时的来源和浏览器、怎么登录的、登录时间、最近活动(unix 秒);
 	// seenSaved 是最近活动上一次落库的时间。代理的会话不记这些。
-	ip, ua, via            string
+	ip, ua, via              string
 	created, seen, seenSaved int64
 }
 

@@ -119,6 +119,8 @@ func (s *Server) handleAgent(w http.ResponseWriter, r *http.Request) {
 		s.agentAuth(s.handleAgentDiskClean)(w, r)
 	case "update": // 主机服务器页让本机检查更新 / 开始更新 / 问进度
 		s.agentAuth(s.handleAgentUpdate)(w, r)
+	case "reality": // 主机问本机的 Reality 握手目标状况 / 让本机扫自己的网段 / 从本机连一次某个站点
+		s.agentAuth(s.handleAgentReality)(w, r)
 	case "port-check": // 主机保存线路 / 中转入口前问:这些端口在本机现在能不能监听
 		s.agentAuth(s.handleAgentPortCheck)(w, r)
 	case "fw": // 主机的防火墙页让本机核对状态 / 放开系统防火墙 / 撤销 / 放行端口
@@ -522,6 +524,7 @@ func (s *Server) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 		Counters:     ledger.Counters,
 		ServicePorts: s.reportServicePorts(),
 		Blocked:      s.run.BlockedInbounds(), // 端口被本机别的程序占着没开的入站:主机在服务器页、概况里点名
+		RealityError: s.run.RealityError(),    // 这台自己的 Reality 握手目标连不上了(看护连续两次没过)
 		Fw:           s.reportFw(),            // 防火墙状况(缓存的那份,不为报告去跑系统命令)
 		KickPending:  strings.TrimSpace(s.setting(agentKickPendingKey)) != "",
 		ApplyGzip:    true, // 本机收得了 gzip 压缩的快照

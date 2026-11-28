@@ -354,7 +354,7 @@ func EntriesFromNodes(db *gorm.DB, webDomain, localPublicIP, localPublicIP6 stri
 		if host == "" {
 			continue
 		}
-		e := Entry{Name: n.Name, Host: host, SNI: sniFor(domain), NodeId: n.Id, Ratio: n.Ratio, Suffix: "-" + n.Name, Certs: certsOf(n)}
+		e := Entry{Name: n.Name, Host: host, SNI: sniFor(domain), NodeId: n.Id, Ratio: n.Ratio, Suffix: "-" + n.Name, Certs: certsOf(n), RealitySNI: n.RealitySNI()}
 		e.IP4, e.IP6 = model.FamilyIPs(n.Addr, pub, pub6)
 		out = append(out, e)
 	}

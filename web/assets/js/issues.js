@@ -4,8 +4,8 @@
 // ---- 服务器 ----
 
 // 严重程度从高到低的顺序:「需要处理」的分项、名单都按它排
-export const NODE_CODES = ['offline', 'coreStopped', 'reloadErr', 'decom', 'ledger', 'diskFull', 'fw', 'unsynced', 'disk', 'version'];
-const RED = new Set(['offline', 'coreStopped', 'reloadErr', 'decom', 'ledger', 'diskFull']);
+export const NODE_CODES = ['offline', 'coreStopped', 'reloadErr', 'decom', 'ledger', 'diskFull', 'reality', 'fw', 'unsynced', 'disk', 'version'];
+const RED = new Set(['offline', 'coreStopped', 'reloadErr', 'decom', 'ledger', 'diskFull', 'reality']);
 export const nodeSev = code => (RED.has(code) ? 'bad' : 'warn');
 
 // 一次保存后副机会有几秒"未同步":连续看到这么久才算
@@ -77,6 +77,8 @@ export function nodeIssues(n, { unsyncedFor = Infinity, now = Date.now() / 1000 
   if (s.ledgerFails > 0) add('ledger');
   const dl = diskLevel(s.disk);
   if (dl) add(dl === 'bad' ? 'diskFull' : 'disk');
+  // 这台自己的 Reality 握手目标连不上了(那台自己看护,连续两次没过才报):它上面的 Reality 线路这时连不上,要去换一个
+  if (n.realityMode && s.realityError) add('reality');
   if (fwBad(s.fw)) add('fw');
   if (!s.synced && unsyncedFor >= UNSYNCED_GRACE) add('unsynced');
   if (s.versionMismatch) add('version');
@@ -121,7 +123,7 @@ export function summarizeNodes(resp, { unsyncedFor, now = (resp && resp.now) || 
   }
   const total = nodes.filter(n => n.enabled).length + 1;
   const offline = byCode.offline.length;
-  const fault = byCode.coreStopped.length + byCode.reloadErr.length + byCode.decom.length + byCode.ledger.length + byCode.diskFull.length;
+  const fault = byCode.coreStopped.length + byCode.reloadErr.length + byCode.decom.length + byCode.ledger.length + byCode.diskFull.length + byCode.reality.length;
   const warn = byCode.unsynced.length + byCode.disk.length + byCode.version.length;
   const names = [...new Map(order.sort((a, b) => a.rank - b.rank).map(x => [x.name, x])).keys()];
   return { total, online: total - offline, byCode, offline, fault, warn, red: offline + fault, yellow: warn, names };
