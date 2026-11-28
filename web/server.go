@@ -306,6 +306,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc(api+"exts/", s.auth(s.masterOnly(s.handleExtItem)))
 	mux.HandleFunc(api+"nodes", s.auth(s.handleNodes))
 	mux.HandleFunc(api+"nodes/", s.auth(s.handleNodeItem))
+	mux.HandleFunc(api+"nodes-update", s.auth(s.masterOnly(s.handleNodesUpdate))) // 服务器页:检查更新 / 让选中的副机更新 / 看进度
 	mux.HandleFunc(api+"reality-check", s.auth(s.handleRealityCheck))
 	mux.HandleFunc(api+"reach", s.auth(s.handleReach))        // 大陆连通检测:状态与结果
 	mux.HandleFunc(api+"reach/run", s.auth(s.handleReachRun)) // 手动检测(一台或全部)

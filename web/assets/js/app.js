@@ -355,14 +355,16 @@ async function doUpdate() {
   if (!ok) return;
   const dot = document.getElementById('update-dot');
   dot.disabled = true;
-  let res;
-  try {
-    res = await post('update', undefined, LONG);
-  } catch (e) {
+  try { await runPanelUpdate(); }
+  catch (e) {
     dot.disabled = false;
     toast(e.message, 'err');
-    return;
   }
+}
+// runPanelUpdate 更新本机并等面板回来(回来后整页刷新)。不带确认:点版本号旁的箭头、服务器页的批量更新各自问过了。
+// 没更新成就抛出原因。
+export async function runPanelUpdate() {
+  const res = await post('update', undefined, LONG);
   toast(t('update.restarting'), 'ok');
   if (res && res.watch === false) toast(t('update.noWatch'), 'err');
   waitForPanel();

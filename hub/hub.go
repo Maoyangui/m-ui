@@ -2611,6 +2611,15 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &he) && he.Status == http.StatusNotFound
 }
 
+// ReplyMessage 副机回了非 200 时它自己给的原因(「已是最新版本」这类);连不上、超时等不是副机回的,ok 为 false。
+func ReplyMessage(err error) (msg string, ok bool) {
+	var he *httpStatusError
+	if errors.As(err, &he) {
+		return he.Msg, true
+	}
+	return "", false
+}
+
 func (h *Hub) request(n model.Node, method, path string, body interface{}, out interface{}) error {
 	return h.requestTimeout(n, method, path, body, out, 25*time.Second)
 }
@@ -2959,6 +2968,18 @@ type FwReply struct {
 	State model.FwState `json:"state"`
 	Ports []string      `json:"ports"`           // 这台上 m-ui 要对外开的端口("443/tcp")
 	Error string        `json:"error,omitempty"` // 这次动作没成的原因(状态照样返回)
+}
+
+// Update 让副机检查更新(check)、开始更新(run)或问进度(status),返回副机的原样回复(见 web 的 updateState)。
+// 0.8.3 之前的副机没有这个接口:404(IsNotFound)。check / run 时那台要现去问一次发布页(它自己最长等 20 秒),时限放宽。
+func (h *Hub) Update(n model.Node, action string) (json.RawMessage, error) {
+	var out json.RawMessage
+	timeout := 10 * time.Second
+	if action != "status" {
+		timeout = 35 * time.Second
+	}
+	err := h.requestTimeout(n, "POST", "update", map[string]string{"action": action}, &out, timeout)
+	return out, err
 }
 
 // DiskClean 让副机清理磁盘(start)或问进度,返回副机的原样回复(见 web 的 diskCleanState)。老版本副机没有这个接口:404(IsNotFound)。

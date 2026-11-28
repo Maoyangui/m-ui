@@ -43,6 +43,54 @@ const (
 // ErrBusy 已经有一轮在跑。
 var ErrBusy = errors.New("正在检测,请等这一轮结束")
 
+// SkipKey 设置里「不巡检的服务器」(用户 2026-11-29):逗号分隔的服务器 id,默认空 = 全部都巡检。
+// 列在里面的不参加定时巡检和「检测全部」(不占测点额度)、不发告警、不进概况的「需要处理」;
+// 在服务器页单独点那一台照样能测,结果只在那一行看。
+const SkipKey = "reachSkipNodes"
+
+// ParseSkip 把设置值解析成 id(只留正整数,去重,从小到大);bad 为真 = 里面有不是数字的东西。
+func ParseSkip(v string) (ids []uint, bad bool) {
+	seen := map[uint]bool{}
+	for _, p := range strings.Split(v, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		n, err := strconv.ParseUint(p, 10, 32)
+		if err != nil || n == 0 {
+			bad = true
+			continue
+		}
+		if !seen[uint(n)] {
+			seen[uint(n)] = true
+			ids = append(ids, uint(n))
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, bad
+}
+
+// FormatSkip ParseSkip 的反向。
+func FormatSkip(ids []uint) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.FormatUint(uint64(id), 10)
+	}
+	return strings.Join(parts, ",")
+}
+
+func (s *Service) skipSet() map[uint]bool {
+	ids, _ := ParseSkip(s.d.Setting(SkipKey))
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
+}
+
 // Target 一台要测的服务器。
 type Target struct {
 	NodeId   uint
@@ -100,6 +148,7 @@ type View struct {
 	Results    []Result         `json:"results"`
 	History    map[uint][]Point `json:"history"`
 	Error      string           `json:"error,omitempty"`
+	Skip       []uint           `json:"skip"` // 不巡检的服务器(见 SkipKey)
 }
 
 type Service struct {
@@ -341,8 +390,12 @@ func (s *Service) runAll(ctx context.Context, ids []uint, auto bool) {
 	for _, id := range ids {
 		want[id] = true
 	}
+	var skip map[uint]bool
+	if full { // 定时巡检、「检测全部」不带设置里取消了的那几台;点名测某一台的照测
+		skip = s.skipSet()
+	}
 	for _, t := range all {
-		if full || want[t.NodeId] {
+		if (full && !skip[t.NodeId]) || want[t.NodeId] {
 			targets = append(targets, t)
 		}
 	}
@@ -501,10 +554,14 @@ func (s *Service) CanCheck(n int) error {
 // 别让手动测外部节点把巡检挤到"额度用完"、漏报被墙。
 func (s *Service) CanCheckExt(n int) error {
 	auto := s.Auto()
+	skip := s.skipSet()
 	s.mu.Lock()
 	cost, reserve := s.perCheck, 0
 	if auto {
-		for _, r := range s.latest {
+		for id, r := range s.latest {
+			if skip[id] {
+				continue // 不巡检的那几台下一轮不测,不用给它们留
+			}
 			if r.Verdict != VerdictNoPort || len(r.Measurements) > 0 { // 不测大陆那项的不占
 				reserve += cost
 			}
@@ -772,6 +829,22 @@ func (s *Service) forgetMissing(targets []Target) {
 	}
 }
 
+// Unwatch 这几台刚被设成不巡检:以前巡检留下的结果、历史和告警基线都不留(否则一条几天前的「被墙」一直挂在那一行),
+// 以后要看就单独点那一台。重新勾回来后从头开始(第一次测出异常照常告警)。
+func (s *Service) Unwatch(ids []uint) {
+	if len(ids) == 0 {
+		return
+	}
+	for _, id := range ids {
+		s.Forget(id)
+	}
+	if s.d.DB != nil {
+		if err := s.d.DB.Where("node_id IN ?", ids).Delete(&model.ReachCheck{}).Error; err != nil {
+			logger.Warning("清掉不巡检的服务器的检测记录失败: ", err)
+		}
+	}
+}
+
 // Forget 服务器删掉了:忘掉它的结果与告警基线(库里的记录由删服务器的事务一起删)。
 func (s *Service) Forget(id uint) {
 	s.mu.Lock()
@@ -789,7 +862,10 @@ func (s *Service) View() View {
 	defer s.mu.Unlock()
 	v := View{Auto: s.Auto(), Minutes: s.Minutes(), LastRun: s.lastRun, Running: s.busy, RunningIds: []uint{},
 		TokenSet: strings.TrimSpace(s.d.Setting("reachToken")) != "", PerCheck: s.perCheck, Error: s.lastErr,
-		Results: []Result{}, History: map[uint][]Point{}}
+		Results: []Result{}, History: map[uint][]Point{}, Skip: []uint{}}
+	if ids, _ := ParseSkip(s.d.Setting(SkipKey)); len(ids) > 0 {
+		v.Skip = ids
+	}
 	if v.Auto {
 		if s.lastRun > 0 {
 			v.NextRun = s.lastRun + int64(v.Minutes)*60
@@ -842,10 +918,14 @@ func (s *Service) State() State {
 
 // Bad 当前有异常的服务器(概览页顶部提示用)。
 func (s *Service) Bad() []Result {
+	skip := s.skipSet() // 不巡检的那几台单独测出来的结果只在那一行看,不进提醒
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Result
-	for _, r := range s.good { // 没测成的那次不能把"被墙"的提示抹掉
+	for id, r := range s.good { // 没测成的那次不能把"被墙"的提示抹掉
+		if skip[id] {
+			continue
+		}
 		if IsBlocked(r.Verdict) || r.Verdict == VerdictPartial {
 			out = append(out, Result{NodeId: r.NodeId, Name: r.Name, Target: r.Target, Verdict: r.Verdict, At: r.At, Groups: r.Groups})
 		}
@@ -868,10 +948,14 @@ type V6BadItem struct {
 // 用上一次测成的),算 down(入站没放行)和 cndown(境外通、大陆不通),unsure / udp / none / error 不算;这台不再有走 IPv6 的线路时就不算了。
 // 不并进 Bad():那边的结论、提示条的忽略签名都按大陆那项来。没有时是空数组,主机上这个键始终存在。
 func (s *Service) V6Bad() []V6BadItem {
+	skip := s.skipSet()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []V6BadItem{}
 	for id, last := range s.latest {
+		if skip[id] {
+			continue
+		}
 		if v := s.viewV6Locked(id, last.V6); v != nil && (v.State == V6Down || v.State == V6CNDown) {
 			out = append(out, V6BadItem{NodeId: id, Name: last.Name, Target: v.Target, Port: v.Port, At: v.At, State: v.State})
 		}

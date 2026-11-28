@@ -26,6 +26,8 @@ const NO_VERDICT = new Set(['error', 'noProbes', 'noPort']);
 export const isBad = v => BAD.has(v) || v === 'partial';
 const resultOf = id => ((reach && reach.results) || []).find(r => r.nodeId === id);
 const runningFor = id => !!(reach && reach.running && (reach.runningIds || []).includes(id));
+// 设置里取消了巡检的服务器(设置 → 大陆连通检测 → 巡检的服务器):不参加定时巡检和「检测大陆连通」,单独点照样能测
+export const reachSkipped = id => !!(reach && (reach.skip || []).includes(id));
 
 // ---- IPv6 入站(同一轮里的另一项,见后端 reach/v6.go)----
 // 先用大陆的测点;大陆测点连不上再问境外测点,分清是入站没放行还是大陆方向不通;这次没有大陆的 IPv6 测点才只用境外的。
@@ -120,10 +122,12 @@ export function reachCell(n, nodeView) {
   if (runningFor(n.id)) {
     return `<button class="reach-cell" data-act="reach.detail" data-id="${n.id}"><span class="badge primary"><span class="spin"></span> ${t('reach.running')}</span>${r ? `<div class="sub-cell">${t('reach.last')} ${esc(verdictLabel(r.verdict))}</div>` : ''}</button>`;
   }
-  if (!r) return `<button class="reach-cell" data-act="reach.one" data-id="${n.id}"><span class="badge">${t('reach.never')}</span><div class="sub-cell link">${t('reach.clickToCheck')}</div></button>`;
+  const skip = reachSkipped(n.id);
+  if (!r) return `<button class="reach-cell" data-act="reach.one" data-id="${n.id}"${skip ? ` title="${esc(t('reach.skipTip'))}"` : ''}><span class="badge">${t(skip ? 'reach.skip' : 'reach.never')}</span><div class="sub-cell link">${t('reach.clickToCheck')}</div></button>`;
   const chips = (NO_VERDICT.has(r.verdict)
     ? `<span class="muted small ellip" title="${esc(trErr(r.error || ''))}">${esc(shortReason(r))}</span>`
-    : (r.groups || []).filter(g => GROUPS.includes(g.key)).map(groupChip).join('')) + (r.v6 ? v6Chip(r.v6) : '');
+    : (r.groups || []).filter(g => GROUPS.includes(g.key)).map(groupChip).join('')) + (r.v6 ? v6Chip(r.v6) : '')
+    + (skip ? `<span class="rc" title="${esc(t('reach.skipTip'))}">${esc(t('reach.skip'))}</span>` : '');
   const warn = r.attempt ? ` <span class="warn-text small" title="${esc(t('reach.attemptFailed', { t: fmtTime(r.attempt.at), err: trErr(r.attempt.error || '') }))}">⚠</span>` : '';
   return `<button class="reach-cell" data-act="reach.detail" data-id="${n.id}" title="${esc(t('reach.openDetail'))}">
     <span class="badge ${TONE[r.verdict] || ''}">${esc(verdictLabel(r.verdict))}</span> <span class="muted small">${fmtRelative(r.at)}</span>${warn}

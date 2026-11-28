@@ -1464,7 +1464,7 @@ var panelSettings = setOf(
 	"subPageEnabled", "subShareEnabled", "subPageBrand", "subPageTitle", "subPageSupport", "subPageBuyURL", "subPageNotice",
 	"tgEnabled", "tgToken", "tgChatId", "tgProxy", "tgOnLogin", "tgOnUserDisabled", "tgOnUserExpiring", "tgExpiringDays",
 	"tgOnQuota", "tgQuotaPercent", "tgOnRuleLimit", "tgOnUpstream", "tgOnUpstreamFollow", "tgOnCore", "tgOnReach", "tgOnCert", "tgDaily", "tgDailyHour",
-	"upstreamCheckMinutes", "upstreamCheckFailThreshold", "reachAuto", "reachMinutes", "reachToken",
+	"upstreamCheckMinutes", "upstreamCheckFailThreshold", "reachAuto", "reachMinutes", "reachToken", reach.SkipKey,
 	"certFile", "keyFile", "upstreamTestUrl", "statsBucketSeconds", "trafficAge", "allowPrivate",
 	"nodeMode", "backupHour", "backupKeep", "backupTelegram", "subLogAge", "auditAge",
 	"fwAutoBan", "fwAutoAllow", "rewardEnabled", "attnMute", "camoEnabled", "camoTemplate", "camoPorts", "camoRedirect",
@@ -1642,6 +1642,33 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// 不巡检的服务器:只收数字 id;已经不存在的服务器去掉(id 以后可能被新加的服务器用上,不能让它一来就「不巡检」)
+		var reachUnwatch []uint
+		if v, ok := in[reach.SkipKey]; ok {
+			ids, bad := reach.ParseSkip(v)
+			if bad {
+				badRequest(w, errors.New("不巡检的服务器要写成服务器编号,用逗号分开"))
+				return
+			}
+			var have []uint
+			if len(ids) > 0 {
+				if err := s.db.Model(&model.Node{}).Where("id IN ?", ids).Order("id asc").Pluck("id", &have).Error; err != nil {
+					badRequest(w, err)
+					return
+				}
+			}
+			in[reach.SkipKey] = reach.FormatSkip(have)
+			old, _ := reach.ParseSkip(s.setting(reach.SkipKey))
+			was := map[uint]bool{}
+			for _, id := range old {
+				was[id] = true
+			}
+			for _, id := range have {
+				if !was[id] {
+					reachUnwatch = append(reachUnwatch, id)
+				}
+			}
+		}
 		roleChanged := false
 		// 切主副角色和主机容灾(审计中危):开过容灾的集群(纪元 ≥ 1)别的副机只认带纪元的主机。
 		//   - 副机改成主机:它没有纪元,别的副机会一律拒收,整个集群卡住 —— 拒绝,指明该走的路(设为主机 / 等接任 / ha reset);
@@ -1721,6 +1748,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			s.reloadAll("私网访问 / 屏蔽 BT 开关") // 路由规则变了,只能整体重载
 		} else if v, ok := in["subShareEnabled"]; ok && strings.TrimSpace(v) != oldShare {
 			s.reloadUsers("临时共享开关") // 关掉时已有的共享凭据要立刻从数据面撤下
+		}
+		if len(reachUnwatch) > 0 && s.run != nil && s.run.Reach() != nil {
+			s.run.Reach().Unwatch(reachUnwatch) // 刚取消巡检的:以前留下的结果和告警基线不留
 		}
 		keys := make([]string, 0, len(in))
 		for k := range in {

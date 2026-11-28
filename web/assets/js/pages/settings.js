@@ -127,6 +127,7 @@ const groups = () => [
     ['reachAuto', t('set.reachAuto'), 'boolOn', t('set.reachAutoHelp')],
     ['reachMinutes', t('set.reachMinutes'), 'number', t('set.reachMinutesHelp')],
     ['reachToken', t('set.reachToken'), 'text', t('set.reachTokenHelp')],
+    ['reachSkipNodes', t('set.reachNodes'), 'nodes', t('set.reachNodesHelp')],
   ]},
 
   { id: 'core', title: t('set.core'), fields: [
@@ -438,6 +439,7 @@ function setCtl(f, v) {
   if (!el) return;
   if (isBool(f.type)) el.checked = v === 'true'; else el.value = v;
   if (f.k === 'camoTemplate') camoMode(); // 撤销这一项时「跳转到」那一行跟着显示 / 收起
+  if (f.type === 'nodes') { const sum = document.getElementById(el.id + '-sum'); if (sum) sum.textContent = nodesSum(v); }
   if (f.type === 'mutes') { // 勾选框跟着隐藏的值走(撤销这一项时)
     const off = new Set(String(v || '').split(',').filter(Boolean));
     document.querySelectorAll(`.mutes[data-for="${el.id}"] input[data-mute]`).forEach(cb => { cb.checked = !off.has(cb.dataset.mute); });
@@ -455,11 +457,37 @@ function syncMutes(box) {
   input.value = normMutes([...was].join(','));
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
+// ---- 巡检的服务器(大陆连通检测)----
+// 值是不巡检的服务器编号(从小到大、逗号分开,和后端存的写法一样,这样「改没改」比得准)
+const normIds = v => [...new Set(String(v || '').split(',').map(x => Number(x.trim())).filter(x => Number.isInteger(x) && x > 0))].sort((a, b) => a - b).join(',');
+const skipSet = v => new Set(normIds(v).split(',').filter(Boolean).map(Number));
+const skipNames = v => { const off = skipSet(v); return (state.nodes || []).filter(n => off.has(n.id)).map(n => n.name); };
+function nodesSum(v) {
+  const all = state.nodes || [], off = skipSet(v);
+  const on = all.filter(n => !off.has(n.id)).length;
+  return on === all.length ? t('set.reachNodesAll', { n: all.length }) : t('set.reachNodesSome', { n: on, total: all.length });
+}
+function pickReachNodes(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const all = state.nodes || [], off = skipSet(input.value);
+  openModal(t('set.reachNodes'), `<p class="hint">${esc(t('set.reachNodesPick'))}</p>
+    <div class="check-list" id="rn-list">${all.map(n => `<label title="${esc(n.name)}"><input type="checkbox" value="${n.id}" ${off.has(n.id) ? '' : 'checked'}><span class="ellip">${esc(n.name)}</span>${n.isLocal ? `<span class="chip">${esc(t('node.local'))}</span>` : !n.enabled ? `<span class="muted small">${esc(t('common.disabled'))}</span>` : ''}</label>`).join('')}</div>`,
+  () => {
+    const skip = [...document.querySelectorAll('#rn-list input:not(:checked)')].map(x => x.value);
+    const v = normIds(skip.join(','));
+    input.value = v;
+    document.getElementById(inputId + '-sum').textContent = nodesSum(v);
+    input.dispatchEvent(new Event('input', { bubbles: true })); // 保存条跟着重算:和别的设置一样,点「保存」才生效
+  }, { saveText: t('common.ok') });
+}
+
 const clip = v => (v.length > 40 ? v.slice(0, 38) + '…' : v);
 // 清单里一个值怎么写:开关写开 / 关,下拉写选项名,空的写默认值,令牌不显示内容,长文本只写字数
 function showVal(f, v) {
   if (isBool(f.type)) return t(v === 'true' ? 'set.sb.on' : 'set.sb.off');
   if (f.type === 'mutes') return v ? t('set.attnOff', { list: v.split(',').map(id => t('attn.cat.' + id)).join(t('node.sep')) }) : t('set.attnAllOn');
+  if (f.type === 'nodes') return v ? t('set.reachNodesOff', { list: skipNames(v).join(t('node.sep')) }) : t('set.reachNodesAll', { n: (state.nodes || []).length });
 
   if (f.type === 'select') { const o = (f.options || []).find(x => x[0] === v); return o ? o[1] : v; }
   if (v === '') return defaults[f.k] !== undefined ? t('set.sb.defaultV', { v: defaults[f.k] }) : t('set.sb.empty');
@@ -664,6 +692,10 @@ function rowHTML(s, [k, label, type, help, options]) {
         `<label class="mute-cb"><input type="checkbox" data-mute="${c.id}" ${off.has(c.id) ? '' : 'checked'}><span>${esc(t('attn.cat.' + c.id))}</span></label>`).join('')}</div>` : '';
     }).join('');
     return `<div class="set-row stack">${info}<div class="set-ctl"><input type="hidden" id="${id}" value="${esc(v)}" data-orig="${esc(v)}"><div class="mutes" data-for="${id}">${blocks}</div></div></div>`;
+  }
+  if (type === 'nodes') { // 巡检的服务器:存的是「不巡检」的那几台的编号;行里一个按钮写着现在几台,点开小弹框勾选
+    const v = normIds(s[k]);
+    return `<div class="set-row">${info}<div class="set-ctl"><input type="hidden" id="${id}" value="${esc(v)}"><button type="button" class="btn pick-btn" data-act="set.pickNodes" data-id="${id}"><span id="${id}-sum">${esc(nodesSum(v))}</span><i class="i i-chev"></i></button></div></div>`;
   }
   if (type === 'textarea' || type === 'code') {
     return `<div class="set-row stack">${info}<div class="set-ctl">${TMPL_KIND[k] ? tmplPicker(TMPL_KIND[k]) : ''}<textarea id="${id}" ${type === 'code' ? 'class="code-area" spellcheck="false" autocomplete="off"' : ''}>${esc(s[k] ?? '')}</textarea>${textMax[k] ? charCount(id, textMax[k]) : ''}</div></div>`;
@@ -886,6 +918,7 @@ registerActions({
   'set.barToggle': () => { barOpen = !barOpen; renderBar(); },
   'set.undo': k => { undoOne(k); renderBar(); },
   'set.discard': () => { changes().forEach(c => undoOne(c.k)); barOpen = false; renderBar(); },
+  'set.pickNodes': id => pickReachNodes(id),
   'set.tmplFill': async id => {
     try {
       const p = (await loadTmplPresets()).find(x => x.id === id);

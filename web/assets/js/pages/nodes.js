@@ -3,9 +3,10 @@ import { get, post, put, del, SLOW } from '../api.js';
 import { t } from '../i18n.js';
 import { trErr } from '../errmsg.js';
 import { keep, esc, fmtRelative, fmtDuration, fmtBytes, fmtDay, daysLeft, gbValue, gbBytes, toast, confirm, openModal, closeModal, registerActions, badge, field, fieldBox, switchRow, empty, fv, fchk, setHTML, matches, debounce, diskBrief, diskHogs } from '../ui.js';
-import { loadReach, reachCell, reachToolbar, refreshDetail, setNodes, setReachListener, reach, isBad, v6Of } from '../reach.js';
+import { loadReach, reachCell, reachToolbar, refreshDetail, setNodes, setReachListener, reach, isBad, v6Of, reachSkipped } from '../reach.js';
 import { nodeIssues, trackUnsynced, diskLevel, diskPct, fwBad } from '../issues.js';
 import { loadHA, roleChip, haMenuItems, setHARefresh } from '../ha.js';
+import { updateButton, setUpdateListener } from '../nodeupdate.js';
 
 export const title = () => t('node.title');
 export const subtitle = () => t('node.subtitle');
@@ -19,6 +20,7 @@ const MANY = 10; // 服务器超过这么多才给搜索框和「只看异常」
 setNodes(() => data.nodes);
 setReachListener(() => { renderReachBar(); renderRows(); refreshDetail(); });
 setHARefresh(() => renderRows());
+setUpdateListener(() => renderUpdateBar(), () => { tick().catch(() => {}); });
 
 export async function render(el) {
   const hp = takeHashParams('nodes'); // 概况、提示条的「查看」:#/nodes?f=bad
@@ -36,6 +38,7 @@ export async function render(el) {
       <span class="muted small" id="node-count"></span>` : ''}
       <span class="grow"></span>
       <span class="row" id="reach-bar"></span>
+      <span class="row" id="upd-bar"></span>
       ${isNodeView() ? '' : `<button class="btn primary" data-act="node.add">${t('node.add')}</button>`}
     </div>
     <div id="decom-gone"></div>
@@ -54,6 +57,7 @@ export async function render(el) {
   const ob = document.getElementById('node-onlybad');
   if (ob) ob.addEventListener('change', e => { onlyBad = e.target.checked; renderRows(); });
   renderReachBar();
+  renderUpdateBar();
   renderRows();
   renderDecomGone();
 }
@@ -110,6 +114,7 @@ function ledgerBadges(s) {
 const subByDomain = () => String((state.settings || {}).subServerAddr || '').toLowerCase() === 'domain';
 
 function renderReachBar() { setHTML('reach-bar', reachToolbar(isNodeView())); }
+function renderUpdateBar() { setHTML('upd-bar', updateButton(isNodeView())); }
 
 // ---- 流量额度与到期(后端 web/node_quota.go)----
 // 额度按这台服务器数据面的真实上下行算(含经它的中转,不乘倍率)。用完或到期:默认把这台停用(quota.autoOff),
@@ -300,10 +305,13 @@ function nodeBad(n) {
     if ((rl.at && !rl.ok) || !state.status.coreRunning) return true;
   }
 
-  const r = ((reach && reach.results) || []).find(x => x.nodeId === n.id);
-  if (r && isBad(r.verdict)) return true;
-  const v6 = v6Of(n.id);
-  if (v6 && (v6.state === 'down' || v6.state === 'cndown')) return true;
+  // 设置里取消了巡检的服务器:单独测出来的结果只在那一格看,不算异常
+  if (!reachSkipped(n.id)) {
+    const r = ((reach && reach.results) || []).find(x => x.nodeId === n.id);
+    if (r && isBad(r.verdict)) return true;
+    const v6 = v6Of(n.id);
+    if (v6 && (v6.state === 'down' || v6.state === 'cndown')) return true;
+  }
   if ((state.status.certAlerts || []).some(a => (a.nodeId || 0) === (n.isLocal ? 0 : n.id))) return true;
   return certFailBadge(n) !== '';
 }

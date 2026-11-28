@@ -2292,6 +2292,36 @@ button.sn-reset { color: var(--muted); }
 .adm-sess-main > b { font-weight: 500; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-sess-main > .small { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .adm-sess-main .sep { margin: 0 .4em; color: var(--faint); }
+/* 服务器页「检查更新 / 立即更新」:有可以更新的时按钮换成强调色的浅底 + 台数;弹框里一行一台 —— 名字在左,版本 / 状态靠右 */
+.btn.nu-go { border-color: color-mix(in srgb, var(--primary) 45%, transparent); background: var(--primary-soft); color: var(--primary-text); }
+.btn.nu-go:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary-soft) 82%, var(--primary)); }
+.nu-n { display: inline-flex; align-items: center; justify-content: center; min-width: 1.2rem; height: 1.2rem; padding: 0 .35rem; border-radius: 999px; background: var(--primary); color: #fff; font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.nu-list, .check-list.nu-list { display: flex; flex-direction: column; gap: .15rem; padding: .4rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.check-list.nu-list { max-height: min(46vh, 22rem); }
+p.hint + .nu-list, p.hint + .check-list.nu-list { margin-top: .7rem; }
+.nu-row { display: flex; align-items: center; gap: .7rem; min-height: 40px; padding: .4rem .65rem; border-radius: var(--radius-xs); min-width: 0; }
+.check-list.nu-list > label.nu-row { min-height: 40px; font-size: var(--fs-base); }
+.check-list.nu-list > label.nu-row:hover { background: var(--surface); }
+.nu-name { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: .45rem; }
+.nu-name > b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nu-name > .chip { flex: none; }
+.nu-row.off .nu-name > b { font-weight: 400; color: var(--text-2); }
+.nu-note { flex: none; max-width: 62%; font-size: var(--fs-sm); color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nu-note > small { display: block; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; }
+.nu-note.ok-text { color: var(--ok-text); } .nu-note.warn-text { color: var(--warn-text); } .nu-note.danger-text { color: var(--danger-text); }
+.nu-ver { color: var(--muted); } .nu-ver > b { color: var(--primary-text); font-weight: 600; } .nu-arrow { color: var(--faint); margin: 0 .1em; }
+.nu-mark { font-weight: 700; }
+.nu-rest { margin-top: .7rem; }
+.nu-rest > summary { cursor: pointer; width: fit-content; color: var(--muted); font-size: var(--fs-sm); margin-bottom: .5rem; }
+.nu-rest > .nu-list { background: transparent; }
+.nu-rest > summary:hover { color: var(--text); }
+#nu-acts { margin-top: .7rem; }
+/* 设置页「巡检的服务器」:像下拉框的一个按钮(写着现在几台),点开小弹框勾选 */
+.btn.pick-btn { justify-content: space-between; min-width: 9.5rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.btn.pick-btn > .i-chev { opacity: .55; }
+#rn-list { margin-top: .7rem; }
+#rn-list > label > .ellip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rn-list > label > .chip, #rn-list > label > .muted { flex: none; }
 /* 登录日志:收着的一条,点开是时间 / IP / 浏览器三列;浏览器一格先写认出来的(Chrome 131 · Windows),后面跟原文,放不下省略、悬停看全 */
 details.adm-log { margin-bottom: 1rem; }
 details.adm-log > summary > h2 { flex: none; }

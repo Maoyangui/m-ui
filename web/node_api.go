@@ -437,6 +437,10 @@ func (s *Server) handleNodeItem(w http.ResponseWriter, r *http.Request) {
 			if err := tx.Where("node_key = ?", model.DirectKey(id)).Delete(&model.UserLineHide{}).Error; err != nil {
 				return err
 			}
+			// 「不巡检的服务器」名单里去掉它:id 以后可能被新加的服务器用上,不能让新来的一上来就不巡检
+			if err := dropReachSkip(tx, id); err != nil {
+				return err
+			}
 			// 记下的账本纪元随游标一起删:那台机器以后再加回来,只建基线、不重算历史(见 hub.MergeCounters)
 			if err := tx.Where("key = ?", hub.LedgerEpochSetting(id)).Delete(&model.Setting{}).Error; err != nil {
 				return err

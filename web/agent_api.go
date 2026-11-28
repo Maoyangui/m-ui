@@ -117,6 +117,8 @@ func (s *Server) handleAgent(w http.ResponseWriter, r *http.Request) {
 		s.agentAuth(s.handleAgentKick)(w, r)
 	case "disk-clean": // 主机服务器页让本机清理磁盘 / 问进度
 		s.agentAuth(s.handleAgentDiskClean)(w, r)
+	case "update": // 主机服务器页让本机检查更新 / 开始更新 / 问进度
+		s.agentAuth(s.handleAgentUpdate)(w, r)
 	case "port-check": // 主机保存线路 / 中转入口前问:这些端口在本机现在能不能监听
 		s.agentAuth(s.handleAgentPortCheck)(w, r)
 	case "fw": // 主机的防火墙页让本机核对状态 / 放开系统防火墙 / 撤销 / 放行端口

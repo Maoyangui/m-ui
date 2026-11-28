@@ -6,6 +6,9 @@ import (
 	"io"
 	"net/http"
 
+	"gorm.io/gorm"
+
+	"github.com/Maoyangui/m-ui/database/model"
 	"github.com/Maoyangui/m-ui/reach"
 )
 
@@ -20,6 +23,25 @@ func (s *Server) handleReach(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.run.Reach().View())
+}
+
+// dropReachSkip 从「不巡检的服务器」名单里去掉一台(删服务器的事务里调)。
+func dropReachSkip(tx *gorm.DB, id uint) error {
+	var st model.Setting
+	if err := tx.Where("key = ?", reach.SkipKey).Limit(1).Find(&st).Error; err != nil || st.Value == "" {
+		return err
+	}
+	ids, _ := reach.ParseSkip(st.Value)
+	keep := ids[:0]
+	for _, x := range ids {
+		if x != id {
+			keep = append(keep, x)
+		}
+	}
+	if len(keep) == len(ids) {
+		return nil
+	}
+	return tx.Model(&model.Setting{}).Where("key = ?", reach.SkipKey).Update("value", reach.FormatSkip(keep)).Error
 }
 
 // handleReachRun POST {nodeId}:手动检测一台;nodeId 为 0 或不传 = 全部服务器。立即返回,结果轮询 GET 看。

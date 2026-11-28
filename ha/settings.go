@@ -60,7 +60,7 @@ var globalKeys = setOf(
 	"tgEnabled", "tgToken", "tgChatId", "tgProxy", "tgApiBase", "tgBot", "tgOnLogin", "tgOnUserDisabled", "tgOnUserExpiring",
 	"tgExpiringDays", "tgOnQuota", "tgQuotaPercent", "tgOnRuleLimit", "tgOnUpstream", "tgOnUpstreamFollow", "tgOnCore", "tgOnReach", "tgOnCert",
 	"tgDaily", "tgDailyHour", "webhookUrl", "webhookSecret", "notifyOnce",
-	"reachAuto", "reachMinutes", "reachToken",
+	"reachAuto", "reachMinutes", "reachToken", "reachSkipNodes",
 	"statsBucketSeconds", "trafficAge", "subLogAge", "auditAge",
 	"resellerEnabled", "backupHour", "backupKeep", "backupTelegram",
 	"totpEnabled", "totpSecret", "apiEnabled", "apiToken", "apiIpAllow", "apiIpList", "adminDefault", "sessionMaxAge",
