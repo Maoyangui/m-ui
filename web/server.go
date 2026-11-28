@@ -401,6 +401,11 @@ func (s *Server) Start() error {
 			}
 			return ""
 		})
+		// 代理面板的证书跟着面板一起换了:按新设置重新监听(代理面板没开时 StartReseller 什么都不做)
+		s.run.SetResellerRestartHook(func() error {
+			_ = s.StopReseller()
+			return s.StartReseller()
+		})
 	}
 	s.startLegacyAgent(mux)
 	s.StartUpdateWatch()

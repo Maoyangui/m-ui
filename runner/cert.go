@@ -447,6 +447,7 @@ func (r *Runner) afterCertChange(certFile, keyFile, domain string, targets CertT
 		}
 	}
 	if webChanged {
+		r.resellerFollowPanel()
 		// 几秒后在进程里换面板的监听(不重启 m-ui):证书页的进度里带着新地址,页面等它能连上就跳过去
 		if u := r.switchPanel(5 * time.Second); u != "" {
 			r.cert.logf("面板几秒后改用新的证书设置,新地址 %s(不用重启 m-ui,页面会自动跳过去)", u)
@@ -467,6 +468,22 @@ func (r *Runner) afterCertChange(certFile, keyFile, domain string, targets CertT
 		r.cert.logf("证书已生效(路径没变的由数据面自动热加载,不重启)")
 	}
 	return applyErr
+}
+
+// resellerFollowPanel 面板的证书设置变了之后叫:代理面板自己没设证书时是跟面板用同一张的(web 层 StartReseller),
+// 让它按新的设置重新监听。以前只换面板的监听,代理面板要等下次重启 m-ui 才跟上(这期间面板是 https、代理面板还是 http)。
+// 代理面板单独设了证书的不动。
+func (r *Runner) resellerFollowPanel() {
+	if r.setting("resellerCertFile") != "" || r.setting("resellerKeyFile") != "" {
+		return
+	}
+	if err := r.restartReseller(); err != nil {
+		r.cert.logf("代理面板跟着面板换证书时没能重新监听(重启 m-ui 后生效): %v", err)
+		return
+	}
+	if r.resellerRestart != nil && !strings.EqualFold(r.setting("resellerEnabled"), "false") && !r.IsNode() {
+		r.cert.logf("代理面板跟面板用同一张证书,已一起换上")
+	}
 }
 
 // SelfSign 生成自签证书(无域名 / 纯 IP 场景)。默认只给线路入站用:

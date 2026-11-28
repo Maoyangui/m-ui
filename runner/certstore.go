@@ -429,6 +429,7 @@ func (r *Runner) UseCert(name, target string) error {
 		if err := saveSettings(r.db, map[string]string{"webCertFile": row.CertFile, "webKeyFile": row.KeyFile}); err != nil {
 			return fmt.Errorf("保存证书设置失败: %w", err)
 		}
+		r.resellerFollowPanel() // 代理面板自己没设证书的,跟着面板一起换
 		if u := r.switchPanel(2 * time.Second); u != "" {
 			r.cert.logf("面板 HTTPS 已设为 %s,几秒后改用,新地址 %s(不用重启 m-ui)", certLabel(row), u)
 		} else {

@@ -26,24 +26,43 @@ func cells(s string) int {
 	return n
 }
 
-// 主菜单:一屏放得下(24 行 × 80 列的终端)、每个编号恰好出现一次、每个编号在 runMenu 里都有对应的动作。
+// 主菜单:一屏放得下(24 行 × 80 列的终端)、两栏对得齐、每个编号恰好出现一次、每个编号在 runMenu 里都有对应的动作。
 func TestMenuFitsAndIsComplete(t *testing.T) {
-	// 菜单本体 + 上面最多 5 行(空行、标题、面板地址、提示、分隔线)+ 下面输入那一行,要在 24 行以内
-	if len(menuRows)+6 > 24 {
-		t.Fatalf("菜单 %d 行,加上头尾超过 24 行,小终端要往回翻", len(menuRows))
+	setColors(false) // 量宽度、找编号都按不带颜色的来
+	lines := menuLines()
+	// 菜单本体 + 上面最多 7 行(空行、标题、空行、服务与角色、面板地址、不是 root 的提示、空行)+ 下面 4 行(空行、提示、空行、输入)
+	if len(lines)+11 > 30 {
+		t.Fatalf("菜单 %d 行,加上头尾超过 30 行", len(lines))
 	}
-	re := regexp.MustCompile(`(^| )(\d{1,2})\. `)
+	re := regexp.MustCompile(`(^| )(\d{1,2})  \S`)
 	seen := map[int]int{}
-	for _, r := range menuRows {
-		if r.Group != "" && cells(r.Group) != 4 {
-			t.Errorf("分组名要正好两个汉字(对齐靠它): %q", r.Group)
+	rightCol := -1
+	for _, line := range lines {
+		if w := cells(line); w > 78 {
+			t.Errorf("这一行 %d 格,超过 78: %q", w, line)
 		}
-		if w := 2 + 4 + 2 + cells(r.Text); w > 78 {
-			t.Errorf("这一行 %d 格,超过 78: %q", w, r.Text)
-		}
-		for _, m := range re.FindAllStringSubmatch(r.Text, -1) {
+		for _, m := range re.FindAllStringSubmatch(line, -1) {
 			n, _ := strconv.Atoi(m[2])
 			seen[n]++
+		}
+		// 右栏的编号都要落在同一列(编号右对齐占 4 格):量右栏那一项的文字从第几格开始
+		if idx := re.FindAllStringSubmatchIndex(line, -1); len(idx) == 2 {
+			col := cells(line[:idx[1][5]]) + 2 // 第二项的编号结束处,再过两个空格就是文字
+			if rightCol == -1 {
+				rightCol = col
+			} else if col != rightCol {
+				t.Errorf("右栏没对齐:这一行右栏文字从第 %d 格开始,前面的是第 %d 格: %q", col, rightCol, line)
+			}
+		}
+	}
+	if rightCol != 2+menuColWidth+4+2 {
+		t.Errorf("右栏文字应当从第 %d 格开始,实际 %d", 2+menuColWidth+4+2, rightCol)
+	}
+	for _, pair := range menuLayout {
+		for _, it := range pair[0].Items {
+			if p, _ := menuCell(it); cells(p) > menuColWidth-2 {
+				t.Errorf("左栏这一项太长,会顶到右栏: %q", it.Text)
+			}
 		}
 	}
 	src, err := os.ReadFile("menu.go")

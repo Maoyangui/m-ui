@@ -73,7 +73,7 @@ jobs:
         run: |
           code=""
           for i in $(seq 1 40); do
-            code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2053/app/ || true)"
+            code="$(curl -ks -o /dev/null -w '%{http_code}' https://127.0.0.1:2053/app/ || true)"
             [ "$code" = "200" ] && break
             sleep 1
           done
@@ -83,6 +83,21 @@ jobs:
           /usr/local/bin/m-ui version | grep -q "ci-${GITHUB_SHA::7}"
           sudo test -f /etc/m-ui/m-ui.db
           sudo test -f /etc/systemd/system/m-ui.service
+      - name: First install defaults (no terminal) are HTTPS with a self-signed cert and admin / admin
+        run: |
+          info="$(sudo NO_COLOR=1 /usr/local/bin/m-ui info -db /etc/m-ui/m-ui.db)"
+          echo "$info"
+          echo "$info" | grep -q 'https://.*:2053/app/'
+          echo "$info" | grep -q '默认密码'
+          echo "$info" | grep -q '自签证书'
+          # 面板 http 已经不通(同一个端口只走 TLS);订阅口不用自签证书,还是 http
+          [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:2053/app/ || true)" != 200 ]
+          sudo /usr/local/bin/m-ui init-status -db /etc/m-ui/m-ui.db | head -1 | grep -qx none
+          # 证书库里有这张自签证书,线路默认证书和面板都指着它,订阅没有
+          sudo test -s /etc/m-ui/cert/self-signed.crt
+          sudo test -s /etc/m-ui/cert/self-signed.key
+          # init 只用于首次安装:库已经在了要拒绝
+          if sudo /usr/local/bin/m-ui init -db /etc/m-ui/m-ui.db; then echo "init 应当拒绝已有的库"; exit 1; fi
       - name: Run the installer again (upgrade path keeps data)
         run: |
           sudo bash deploy/install.sh "$PWD/m-ui-linux-${{ matrix.arch }}.tar.gz"
@@ -96,7 +111,7 @@ jobs:
           chmod +x /tmp/broken-m-ui
           if sudo bash deploy/install.sh /tmp/broken-m-ui; then echo "安装脚本应当失败并回滚"; exit 1; fi
           systemctl is-active m-ui
-          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2053/app/)" = 200 ]
+          [ "$(curl -ks -o /dev/null -w '%{http_code}' https://127.0.0.1:2053/app/)" = 200 ]
           /usr/local/bin/m-ui version | grep -q "ci-${GITHUB_SHA::7}"
           sudo test -f /usr/local/bin/m-ui.failed
           sudo test ! -f /usr/local/bin/m-ui.prev
@@ -113,11 +128,11 @@ jobs:
           oldpid="$(systemctl show -p MainPID --value m-ui)"
           sudo systemctl restart m-ui || true
           set +e
-          sudo /usr/local/bin/m-ui.prev upgrade-watch -bin /usr/local/bin/m-ui -prev /usr/local/bin/m-ui.prev -url http://127.0.0.1:2053/app/ -service m-ui -old-pid "$oldpid" -db /etc/m-ui/m-ui.db -status /etc/m-ui/upgrade-status.json -from ci -to broken -timeout 20
+          sudo /usr/local/bin/m-ui.prev upgrade-watch -bin /usr/local/bin/m-ui -prev /usr/local/bin/m-ui.prev -url https://127.0.0.1:2053/app/ -service m-ui -old-pid "$oldpid" -db /etc/m-ui/m-ui.db -status /etc/m-ui/upgrade-status.json -from ci -to broken -timeout 20
           rc=$?; set -e
           [ "$rc" = 1 ] || { echo "upgrade-watch 应返回 1(已回滚且面板健康),实际 $rc"; exit 1; }
           systemctl is-active m-ui
-          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2053/app/)" = 200 ]
+          [ "$(curl -ks -o /dev/null -w '%{http_code}' https://127.0.0.1:2053/app/)" = 200 ]
           /usr/local/bin/m-ui version | grep -q "ci-${GITHUB_SHA::7}"
           sudo grep -q '"rolledBack": true' /etc/m-ui/upgrade-status.json
           sudo test -f /usr/local/bin/m-ui.failed
@@ -128,12 +143,12 @@ jobs:
           ip="$(hostname -I | awk '{print $1}')"
           sudo /usr/local/bin/m-ui set -db /etc/m-ui/m-ui.db webListen="$ip"
           sudo bash deploy/install.sh "$PWD/m-ui-linux-${{ matrix.arch }}.tar.gz"
-          [ "$(curl -s -o /dev/null -w '%{http_code}' "http://$ip:2053/app/")" = 200 ]
+          [ "$(curl -ks -o /dev/null -w '%{http_code}' "https://$ip:2053/app/")" = 200 ]
           sudo cp -p /usr/local/bin/m-ui /usr/local/bin/m-ui.prev
           oldpid="$(systemctl show -p MainPID --value m-ui)"
           sudo systemctl restart m-ui
           # 老版本发起的升级只会给守护 127.0.0.1:守护要按库里的监听地址纠正,判定健康、不回滚
-          sudo /usr/local/bin/m-ui upgrade-watch -bin /usr/local/bin/m-ui -prev /usr/local/bin/m-ui.prev -url http://127.0.0.1:2053/app/ -service m-ui -old-pid "$oldpid" -db /etc/m-ui/m-ui.db -status /etc/m-ui/upgrade-status.json -from ci -to ci -timeout 30
+          sudo /usr/local/bin/m-ui upgrade-watch -bin /usr/local/bin/m-ui -prev /usr/local/bin/m-ui.prev -url https://127.0.0.1:2053/app/ -service m-ui -old-pid "$oldpid" -db /etc/m-ui/m-ui.db -status /etc/m-ui/upgrade-status.json -from ci -to ci -timeout 30
           sudo test ! -f /usr/local/bin/m-ui.prev
           sudo test ! -f /usr/local/bin/m-ui.failed
           sudo /usr/local/bin/m-ui set -db /etc/m-ui/m-ui.db webListen=
@@ -154,6 +169,25 @@ jobs:
           sudo bash deploy/install.sh --uninstall --purge
           ! systemctl is-active --quiet m-ui
           test ! -d /etc/m-ui
+      - name: First install with flags (own admin account, plain http)
+        run: |
+          sudo bash deploy/install.sh "$PWD/m-ui-linux-${{ matrix.arch }}.tar.gz" --admin-user boss --admin-pass 'ci-secret-123' --http --keep-firewall
+          info="$(sudo NO_COLOR=1 /usr/local/bin/m-ui info -db /etc/m-ui/m-ui.db)"
+          echo "$info"
+          echo "$info" | grep -q 'http://.*:2053/app/'
+          echo "$info" | grep -q 'boss'
+          if echo "$info" | grep -q '默认密码'; then echo "自己设了密码,不该再提示默认密码"; exit 1; fi
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:2053/app/)" = 200 ]
+          # 用设的账号能登录,默认的 admin / admin 不能
+          ok="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:2053' -d '{"username":"boss","password":"ci-secret-123"}' http://127.0.0.1:2053/app/api/login)"
+          no="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:2053' -d '{"username":"admin","password":"admin"}' http://127.0.0.1:2053/app/api/login)"
+          echo "login boss -> $ok, admin -> $no"
+          [ "$ok" = 200 ] && [ "$no" != 200 ]
+          # 密码太短、用户名带空格:不装,不留下库
+          sudo bash deploy/install.sh --uninstall --purge
+          if sudo bash deploy/install.sh "$PWD/m-ui-linux-${{ matrix.arch }}.tar.gz" --admin-pass 123; then echo "太短的密码应当被拒绝"; exit 1; fi
+          sudo test ! -f /etc/m-ui/m-ui.db
+          sudo bash deploy/install.sh --uninstall --purge || true
       - name: Nothing else was touched
         run: |
           # 安装脚本不该往系统里放别的服务;这里列出 m-ui 相关残留(应为空)

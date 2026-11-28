@@ -64,6 +64,8 @@ type Runner struct {
 	// panelSwitch 面板换监听的钩子(web 层登记,见 web/panel_switch.go):换了面板证书后叫它,delay 后在进程里换监听,
 	// 返回新地址(给证书日志);面板监听没变返回空。没登记(测试)为 nil。
 	panelSwitch func(delay time.Duration) string
+	// resellerRestart 代理面板按现在的设置重新监听的钩子(web 层登记):它的证书跟着面板一起换了之后叫。没登记(测试)为 nil。
+	resellerRestart func() error
 	// nodeQuota 服务器流量额度的判定(web 层登记,见 web/node_quota.go):定时任务每分钟、并账之后各叫一次
 	nodeQuota    atomic.Pointer[func()]
 	db           *gorm.DB
@@ -2164,6 +2166,7 @@ func Run(dbPath string) error {
 		}
 	}
 	logger.Info("m-ui 数据面已启动")
+	r.bootIssue() // 首次安装时要了域名证书的:现在在后台签(见 bootstrap.go)
 
 	// 容灾启动自检:进过纪元的主机在跑主机任务之前先问一圈副机,过半已跟随更高纪元(本机失联期间别的机器接任了)
 	// 就直接变为副机(随后重启),不先跑一轮主机任务
@@ -2259,6 +2262,17 @@ func (r *Runner) SetNodeQuotaHook(fn func()) { r.nodeQuota.Store(&fn) }
 
 // SetPanelSwitchHook web 层登记面板换监听的钩子(见 Runner.panelSwitch)。
 func (r *Runner) SetPanelSwitchHook(fn func(delay time.Duration) string) { r.panelSwitch = fn }
+
+// SetResellerRestartHook web 层登记代理面板重新监听的钩子(见 Runner.resellerRestart)。
+func (r *Runner) SetResellerRestartHook(fn func() error) { r.resellerRestart = fn }
+
+// restartReseller 代理面板按现在的设置重新监听;没登记钩子(测试、还没起面板)什么都不做。
+func (r *Runner) restartReseller() error {
+	if r.resellerRestart == nil {
+		return nil
+	}
+	return r.resellerRestart()
+}
 
 // switchPanel 面板证书换了:有钩子就排上进程内换监听,返回新地址;没有返回空(照旧提示重启生效)。
 func (r *Runner) switchPanel(delay time.Duration) string {

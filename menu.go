@@ -31,13 +31,6 @@ const (
 	binPath     = "/usr/local/bin/m-ui"
 	repoAPI     = "https://api.github.com/repos/" + brand.RepoPath + "/releases/latest"
 	defaultDB   = "/etc/m-ui/m-ui.db"
-	colorReset  = "\033[0m"
-	colorBold   = "\033[1m"
-	colorGreen  = "\033[32m"
-	colorRed    = "\033[31m"
-	colorCyan   = "\033[36m"
-	colorYellow = "\033[33m"
-	colorGray   = "\033[90m"
 )
 
 var reExecDB = regexp.MustCompile(`-db\s+(\S+)`)
@@ -193,24 +186,16 @@ func printPanelInfo(dbPath string) {
 		fmt.Println(colorRed+"读取数据库失败:", err, colorReset)
 		return
 	}
-	fmt.Println()
-	fmt.Println(colorBold + "  面板地址: " + colorCyan + url + colorReset)
-	fmt.Println(colorBold + "  用户名:   " + colorReset + user)
-	if def {
-		fmt.Println(colorBold + "  密码:     " + colorReset + "admin  " + colorRed + "(默认密码,请登录后立即修改)" + colorReset)
-	} else {
-		fmt.Println(colorBold + "  密码:     " + colorReset + colorGray + "(已修改;忘了就用菜单里的「重置管理员密码」)" + colorReset)
-	}
+	const label = 8 // 「面板地址」四个字的宽度:各行的值对齐在同一列
 	s, _ := settingsOf(dbPath)
-	role := "主机"
-	if strings.EqualFold(s["nodeMode"], "true") {
-		role = "副机"
+	fmt.Println()
+	fmt.Println(kvLine(label, "面板地址", colorBold+colorCyan+url+colorReset))
+	fmt.Println(kvLine(label, "用户名", user))
+	if def {
+		fmt.Println(kvLine(label, "密码", "admin   "+colorYellow+"默认密码,登录后请立即修改"+colorReset))
+	} else {
+		fmt.Println(kvLine(label, "密码", colorGray+"已设置(忘了就用菜单里的「重置管理员密码」)"+colorReset))
 	}
-	subPort := s["subPort"]
-	if subPort == "" {
-		subPort = "2056"
-	}
-	fmt.Println(colorBold+"  角色:     "+colorReset+role, "   订阅端口:", subPort, "   数据库:", dbPath)
 	if !strings.EqualFold(s["resellerEnabled"], "false") && !strings.EqualFold(s["nodeMode"], "true") {
 		rp, rpath := s["resellerPort"], s["resellerPath"]
 		if rp == "" {
@@ -219,36 +204,52 @@ func printPanelInfo(dbPath string) {
 		if rpath == "" {
 			rpath = "/dl/"
 		}
+		// 代理面板自己没设证书时跟面板用同一张(web 层 StartReseller 的判法)
+		rc, rk := s["resellerCertFile"], s["resellerKeyFile"]
+		if rc == "" && rk == "" {
+			rc, rk = s["webCertFile"], s["webKeyFile"]
+		}
 		scheme := "http"
-		if s["webCertFile"] != "" && s["webKeyFile"] != "" {
+		if rc != "" && rk != "" {
 			scheme = "https"
 		}
-		fmt.Println(colorBold + "  代理面板: " + colorReset + colorGray +
-			fmt.Sprintf("%s://%s%s", scheme, urlHostStr(scheme, infoHost(s), rp), rpath) + colorReset)
+		fmt.Println(kvLine(label, "代理面板", fmt.Sprintf("%s://%s%s", scheme, urlHostStr(scheme, infoHost(s), rp), rpath)))
+	}
+	role := "主机"
+	if strings.EqualFold(s["nodeMode"], "true") {
+		role = "副机"
+	}
+	subPort := s["subPort"]
+	if subPort == "" {
+		subPort = "2056"
+	}
+	fmt.Println(kvLine(label, "角色", role+colorGray+"    订阅端口 "+colorReset+subPort))
+	fmt.Println(kvLine(label, "数据库", dbPath))
+	// 面板走的是自签证书:浏览器第一次打开会拦一下,把话说在前面,并给出指纹(想核对的人对一下开头几段就行)
+	if cf := s["webCertFile"]; cf != "" && s["webKeyFile"] != "" {
+		if info := acme.Info(cf); info.Exists && info.SelfSigned {
+			fmt.Println()
+			fmt.Println(colorGray + "  面板用的是自签证书:浏览器第一次打开会提示「不安全」,点「高级」→「继续前往」即可。" + colorReset)
+			if fp := fingerprintHead(info.SHA256); fp != "" {
+				fmt.Println(colorGray + "  想核对的话:浏览器里这张证书的 SHA-256 指纹应以 " + fp + " 开头。" + colorReset)
+			}
+			fmt.Println(colorGray + "  有域名可以在面板「证书」页签一张正式证书,就不再提示。" + colorReset)
+		}
 	}
 	fmt.Println()
 }
 
-// menuRow 主菜单的一行:左边两个字的分组名(同组的后几行留空),右边是这一行的各项。
-type menuRow struct{ Group, Text string }
-
-// menuRows 主菜单。按「来这里是要干什么」分组,整张不超过 20 行:24 行的终端里一屏放得下,不用往回翻。
-// 这里的编号改了,帮助页和 README 不用跟着改 —— 那里写的是项目的名字和对应的命令(m-ui doctor / logs / restart …)。
-var menuRows = []menuRow{
-	{"排查", " 1. 面板地址 / 账号"},
-	{"", " 2. 一键体检(面板打不开、节点连不上,先跑这个)"},
-	{"", " 3. 日志"},
-	{"服务", " 4. 重启       5. 停止       6. 启动       7. 更新到最新版"},
-	{"登录", " 8. 重置管理员密码(同时关掉两步验证)"},
-	{"", " 9. 只关闭两步验证(手机丢了)"},
-	{"", "10. 防火墙与黑名单(把自己关在外面了 / 解封 IP)"},
-	{"设置", "11. 修改端口 / 路径 / 监听地址"},
-	{"", "12. 生成自签证书(没有域名时)"},
-	{"", "13. 重置全部设置(线路、用户、上游、服务器保留)"},
-	{"数据", "14. 立即备份          15. 还原备份"},
-	{"多台", "16. 主机 / 副机(切换角色、副机接入信息)"},
-	{"", "17. 主机容灾 / 设为主机"},
-	{"其它", "18. 卸载 m-ui         0. 退出"},
+// fingerprintHead 证书指纹(十六进制)的前 8 个字节,写成 AB:CD:… 的样子;不够长返回空。
+func fingerprintHead(hexSum string) string {
+	if len(hexSum) < 16 {
+		return ""
+	}
+	h := strings.ToUpper(hexSum[:16])
+	parts := make([]string, 0, 8)
+	for i := 0; i < len(h); i += 2 {
+		parts = append(parts, h[i:i+2])
+	}
+	return strings.Join(parts, ":")
 }
 
 // statusLine m-ui status:一行说清这台现在的样子(脚本、巡检用;不带颜色)。
@@ -286,14 +287,17 @@ func quickPanelURL(s map[string]string) string {
 
 func printMenu(dbPath string) {
 	s, _ := settingsRO(dbPath)
-	head := colorBold + colorCyan + "  m-ui 管理菜单  " + colorReset + colorGray + "v" + version + colorReset + "   服务:" + stateColored()
-	if s != nil {
-		head += "   角色:" + map[bool]string{false: "主机", true: "副机"}[isTrue(s["nodeMode"])]
-	}
+	clearScreen()
 	fmt.Println()
-	fmt.Println(head)
+	fmt.Println("  " + colorBold + colorCyan + "m-ui 管理菜单" + colorReset + colorGray + "    v" + version + colorReset)
+	fmt.Println()
+	state := "  服务 " + stateColored()
+	if s != nil {
+		state += colorGray + "    角色 " + colorReset + map[bool]string{false: "主机", true: "副机"}[isTrue(s["nodeMode"])]
+	}
+	fmt.Println(state)
 	if u := quickPanelURL(s); u != "" {
-		fmt.Println(colorGray + "  面板:" + u + colorReset)
+		fmt.Println("  面板 " + colorCyan + u + colorReset)
 	}
 	if runtime.GOOS == "linux" && os.Geteuid() != 0 {
 		fmt.Println(colorYellow + "  现在不是 root:大部分操作做不了,请用 sudo m-ui" + colorReset)
@@ -301,14 +305,13 @@ func printMenu(dbPath string) {
 	if err := requireDB(dbPath); err != nil {
 		fmt.Println(colorRed + "  没有找到数据库 " + dbPath + ":m-ui 可能还没装好(重新运行安装脚本),或用 M_UI_DB=路径 m-ui 指定" + colorReset)
 	}
-	fmt.Println(colorGray + "  ──────────────────────────────────────────────────────────────" + colorReset)
-	for _, r := range menuRows {
-		g := "    "
-		if r.Group != "" {
-			g = colorCyan + r.Group + colorReset
-		}
-		fmt.Println("  " + g + "  " + r.Text)
+	fmt.Println()
+	for _, line := range menuLines() {
+		fmt.Println(line)
 	}
+	fmt.Println()
+	fmt.Println(colorGray + "  面板打不开、节点连不上先选 2;把自己关在门外了选 10;手机丢了登不上选 9" + colorReset)
+	fmt.Println()
 }
 
 // runMenu 交互式管理菜单(m-ui 不带参数时进入)。
@@ -334,7 +337,8 @@ func runMenu() {
 	}
 	for !eof {
 		printMenu(dbPath)
-		choice := ask(colorBold + "  请输入数字: " + colorReset)
+		choice := ask(colorBold + "  输入编号后回车: " + colorReset)
+		fmt.Println()
 		switch strings.ToLower(choice) {
 		case "0", "q", "exit", "quit":
 			return
@@ -454,6 +458,7 @@ func runMenu() {
 			fmt.Println("  没有这一项:输入菜单里的数字(0 退出)")
 		}
 		if !eof {
+			fmt.Println()
 			ask(colorGray + "  按回车回到菜单 " + colorReset)
 		}
 	}

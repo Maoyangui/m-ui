@@ -4,6 +4,17 @@
 import { getLang } from './i18n.js';
 
 const EN = /*BEGIN*/{
+"不认识的 HTTPS 方式 %q(selfsign / acme / none)": "Unknown HTTPS mode %q (selfsign / acme / none)",
+"保存管理员失败: %w": "Saving the administrator failed: %w",
+"读管理员失败: %w": "Reading the administrator failed: %w",
+"域名格式不对:要一个具体的域名,如 hk.example.com(泛域名要在面板「证书」页用 DNS 验证签)": "That is not a valid domain: give one specific name such as hk.example.com (wildcards are issued on the panel’s Certificates page with DNS validation)",
+"数据库已经存在:%s(init 只用于首次安装;改密码用 m-ui passwd,证书在面板「证书」页)": "The database already exists: %s (init is for a first install only; change the password with m-ui passwd, and manage certificates on the panel’s Certificates page)",
+"用户名要 1~32 个字符": "The username must be 1–32 characters",
+"用户名里不能有空格和控制字符": "The username cannot contain spaces or control characters",
+"签正式证书要给域名": "A domain is required to issue a certificate",
+"自签证书没生成(面板先用 http):%w": "The self-signed certificate could not be created (the panel starts on http): %w",
+"代理面板跟着面板换证书时没能重新监听(重启 m-ui 后生效): %v": "The reseller panel could not restart with the panel’s new certificate (it takes effect after m-ui restarts): %v",
+"代理面板跟面板用同一张证书,已一起换上": "The reseller panel shares the panel’s certificate and has switched to it too",
 "未配置 Telegram Bot Token 或 Chat ID": "The Telegram bot token or chat ID is not set",
 "失败: %v": "Failed: %v",
 "重启订阅服务失败: %v": "Restarting the subscription service failed: %v",

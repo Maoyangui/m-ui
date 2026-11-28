@@ -51,6 +51,8 @@ func usage() {
 		{"backup -db <m-ui.db> [-out zip]", "生成备份(含证书)"},
 		{"restore -db <m-ui.db> -from <zip|db>", "还原备份(服务停止时执行)"},
 		{"selfsign -hosts <域名,IP>", "生成自签证书"},
+		{"init -db <m-ui.db> [-admin-user 名] [-tls …]", "首次安装:建库,设好管理员和 HTTPS(安装脚本用;库已存在时拒绝)"},
+		{"check-domain <域名>", "签证书前先看:域名是不是解析到这台、80 端口空不空"},
 		{"passwd -db <m-ui.db> [-password 新密码]", "重置管理员密码"},
 		{"set -db <m-ui.db> key=value ...", "写入设置(如 webPort=3053 nodeMode=true)"},
 		{"render -db <m-ui.db>", "打印并校验 sing-box 配置"},
@@ -80,6 +82,12 @@ func main() {
 		dbPath := fs.String("db", menuDBPath(), "m-ui 数据库路径")
 		fs.Parse(os.Args[2:])
 		printInstallSummary(*dbPath)
+	case "init": // 安装脚本在第一次起服务之前调:建库,设好管理员和 HTTPS(见 initcmd.go)
+		runInit(os.Args[2:])
+	case "init-status":
+		runInitStatus(os.Args[2:])
+	case "check-domain":
+		runCheckDomain(os.Args[2:])
 	case "doctor":
 		fs := flag.NewFlagSet("doctor", flag.ExitOnError)
 		dbPath := fs.String("db", menuDBPath(), "m-ui 数据库路径")

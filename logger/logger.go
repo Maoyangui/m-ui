@@ -48,6 +48,18 @@ func init() {
 	leveled.SetLevel(logging.INFO, "m-ui")
 	l.SetBackend(leveled)
 	logger = l
+	cliBackend = leveled
+}
+
+// cliBackend 没经过 InitLogger 时用的那个默认日志器的后端(命令行子命令走它)。
+var cliBackend logging.LeveledBackend
+
+// QuietInfo 命令行子命令用:默认日志器只留警告和错误。比如 m-ui init 建库时「已创建管理员 admin / admin」这类提示性的话,
+// 不该混进安装脚本的输出里(它自己会把结果说清楚)。服务(m-ui run)走 InitLogger,不受影响。
+func QuietInfo() {
+	if cliBackend != nil {
+		cliBackend.SetLevel(logging.WARNING, "m-ui")
+	}
 }
 
 func InitLogger(level logging.Level) {
