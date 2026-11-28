@@ -2,7 +2,7 @@ import { state, load, takeHashParams } from '../app.js';
 import { get, post, put, del, SLOW, LONG } from '../api.js';
 import { t } from '../i18n.js';
 import { trErr } from '../errmsg.js';
-import { esc, toast, confirm, openModal, closeModal, registerActions, badge, dot, field, check, empty, fv, fchk, matches, debounce, setHTML, fmtDate, fmtRelative, chipList, fieldBox, toggleBatchBar } from '../ui.js';
+import { esc, toast, confirm, openModal, closeModal, closeMenus, registerActions, badge, dot, field, check, empty, fv, fchk, matches, debounce, setHTML, fmtDate, fmtRelative, chipList, fieldBox, toggleBatchBar } from '../ui.js';
 import { upstreamBad } from '../issues.js';
 // 展开着逐台明细的上游 id(数字):平时一格只有状态点和一句结论,点开才逐台列出来(见 detailHTML)
 const expanded = new Set();
@@ -30,6 +30,12 @@ const GROUP = 'urltest';
 const results = {};
 let query = '';
 let onlyBad = false; // 只看故障:在真正用它的服务器上有失败的(和概况「需要处理」同一口径)
+// 按来源筛选(用户 11-29):全部 / 手动导入 / 线路导入 / 外部节点 / 上游组。一条上游只属于一种
+let kind = 'all';
+const KINDS = ['all', 'manual', 'line', 'ext', 'group'];
+const kindOf = u => (u.type === GROUP ? 'group' : u.fromLine ? 'line' : u.source ? 'ext' : 'manual');
+// filtering 现在看到的是不是全部上游:筛过就不能拖动排序(会打乱没显示的那些)
+const filtering = () => !!(query || onlyBad || kind !== 'all');
 
 const parseOpts = o => { try { return typeof o === 'string' ? JSON.parse(o) : (o || {}); } catch { return {}; } };
 const sel = (id, opts, cur, labels = {}) => `<select id="${id}">${opts.map(x => `<option value="${x}" ${cur === x ? 'selected' : ''}>${esc(labels[x] ?? x)}</option>`).join('')}</select>`;
@@ -44,6 +50,7 @@ export async function render(el) {
       <label class="small muted" style="display:inline-flex;align-items:center;gap:.3rem"><input type="checkbox" id="up-onlybad" ${onlyBad ? 'checked' : ''}> ${t('up.onlyBad')}</label>
       <span class="muted small" id="up-count"></span>
       <span class="grow"></span>
+      <details class="menu pick sm" id="up-kind"><summary class="pick-box" aria-label="${esc(t('up.kind'))}" title="${esc(t('up.kind'))}"><span class="pick-v" id="up-kind-cur"></span></summary><div class="menu-list" id="up-kind-list"></div></details>
       <button class="btn" id="btn-test-all" data-act="up.testAll">${t('common.testAll')}</button>
       <details class="menu"><summary class="btn primary">${t('up.add')}</summary><div class="menu-list">
         <button data-act="up.add"><b>${esc(t('up.menu.manual'))}</b><span class="muted small" style="display:block">${esc(t('up.menu.manualHelp'))}</span></button>
@@ -62,7 +69,7 @@ export async function render(el) {
       <button class="btn sm ghost" data-act="up.clearSel">${t('line.batch.clear')}</button>
     </div>
     <div class="table-wrap fill"><table class="grid up-grid" data-fit="p3:980 p2:0 cards:820">
-      <thead><tr><th style="width:1.5rem"><input type="checkbox" id="up-sel-all" aria-label="${esc(t('up.selAll'))}"></th><th>${t('common.name')}</th><th>${t('common.type')}</th><th class="c-p2">${t('common.server')}</th><th class="c-p3">${t('up.linesUsing')}</th><th>${t('up.latency')}</th><th></th></tr></thead>
+      <thead><tr><th></th><th style="width:1.5rem"><input type="checkbox" id="up-sel-all" aria-label="${esc(t('up.selAll'))}"></th><th>${t('common.name')}</th><th>${t('common.type')}</th><th class="c-p2">${t('common.server')}</th><th class="c-p3">${t('up.linesUsing')}</th><th>${t('up.latency')}</th><th></th></tr></thead>
       <tbody id="up-body"></tbody>
     </table></div>`;
   document.getElementById('up-q').addEventListener('input', debounce(e => { query = e.target.value; renderRows(); }));
@@ -288,7 +295,19 @@ function inUseDialog(u, use) {
 }
 
 // visibleUps 现在列出来的上游(搜索、「只看故障」筛过的):全选只选这些
-const visibleUps = () => state.upstreams.filter(u => { const o = parseOpts(u.options); return matches(query, u.name, u.type, o.server) && (!onlyBad || upstreamBad(results[u.id])); });
+const visibleUps = () => state.upstreams.filter(u => { const o = parseOpts(u.options); return matches(query, u.name, u.type, o.server) && (!onlyBad || upstreamBad(results[u.id])) && (kind === 'all' || kindOf(u) === kind); });
+
+// syncKind 来源筛选的下拉:框里写现在选的是哪种,展开的每项后面带这一种有几条(按全部上游数,不受搜索影响);
+// 一条都没有的种类也列着(变淡),免得清单忽长忽短。筛着的时候框变成强调色,一眼看得出现在不是全部。
+function syncKind() {
+  const cur = document.getElementById('up-kind-cur'), list = document.getElementById('up-kind-list');
+  if (!cur || !list) return;
+  const counts = { all: state.upstreams.length, manual: 0, line: 0, ext: 0, group: 0 };
+  state.upstreams.forEach(u => { counts[kindOf(u)]++; });
+  cur.textContent = t('up.kind.' + kind);
+  document.getElementById('up-kind').classList.toggle('on', kind !== 'all');
+  setHTML(list, KINDS.map(k => `<button type="button" data-act="up.kind" data-id="${k}" class="${k === kind ? 'on' : ''}${counts[k] ? '' : ' none'}"><span class="pick-name">${esc(t('up.kind.' + k))}</span><span class="pick-n">${counts[k]}</span></button>`).join(''));
+}
 
 // syncBatch 批量操作条跟着勾选变:选了才出现;「停止 / 恢复跟随」只在选中的里有从外部节点加来的(且有能改的)时才出;
 // 全选框:列出来的全勾上是勾,勾了一部分是半勾
@@ -354,7 +373,9 @@ function renderRows() {
   const rows = visibleUps();
   document.getElementById('up-count').textContent = `${rows.length} / ${state.upstreams.length}`;
   syncBatch(rows);
-  if (!rows.length) { setHTML(body, `<tr><td colspan="7">${empty()}</td></tr>`); return; }
+  syncKind();
+  const drag = !filtering(); // 看到的是全部上游时才能拖动排序
+  if (!rows.length) { setHTML(body, `<tr><td colspan="8">${empty()}</td></tr>`); return; }
   setHTML(body, rows.map(u => {
     const o = parseOpts(u.options);
     // 上游组的成员可能有一二十条:收成标签、超过 3 条折起来(+N 点开),不再拼成一长串把这一列撑宽
@@ -364,7 +385,8 @@ function renderRows() {
     // 展开着的:下面跟一条通栏(tr.up-sub)放逐台明细;卡片排法时这条通栏藏着,明细在卡片里(resultHTML 里那一份)
     const sub = detailHTML(u.id);
     const cls = [sub ? 'up-open' : '', selected.has(u.id) ? 'selected' : ''].filter(Boolean).join(' ');
-    return `<tr${cls ? ` class="${cls}"` : ''}>
+    return `<tr draggable="${drag}" data-id="${u.id}"${cls ? ` class="${cls}"` : ''}>
+      <td class="handle" title="${esc(t(drag ? 'line.dragSort' : 'up.dragOff'))}"><i class="i i-grip"></i></td>
       <td><input type="checkbox" class="sel" data-change="up.sel" data-id="${u.id}" ${selected.has(u.id) ? 'checked' : ''} aria-label="${esc(t('up.selOne', { name: u.name }))}"></td>
       <td class="primary-cell">${dot(online.has(u.name))}<span class="pname" title="${esc(u.name)}">${esc(u.name)}</span>${u.fromLine ? `<div class="sub-cell">${esc(relayNames(u))}${u.relayProblem ? ` · <span class="danger">${esc(trErr(u.relayProblem))}</span>` : ''}</div>` : ''}${sourceHTML(u)}</td>
       <td>${typeBadges(u)}</td>
@@ -375,8 +397,50 @@ function renderRows() {
         <button class="btn sm" data-act="up.test" data-id="${u.id}">${t('common.test')}</button>
         <button class="btn sm" data-act="up.edit" data-id="${u.id}">${t('common.edit')}</button>
         <button class="btn sm danger" data-act="up.del" data-id="${u.id}">${t('common.delete')}</button>
-      </td></tr>${sub ? `<tr class="up-sub" id="up-sub-${u.id}"><td colspan="7">${sub}</td></tr>` : ''}`;
+      </td></tr>${sub ? `<tr class="up-sub" id="up-sub-${u.id}"><td colspan="8">${sub}</td></tr>` : ''}`;
   }).join(''));
+  body.classList.toggle('no-drag', !drag);
+  if (drag) enableDragSort(body);
+}
+
+// enableDragSort 拖动排序(和线路页一样:按住最左边的小把手拖,松手就保存)。展开着逐台明细的行下面跟着一条通栏(tr.up-sub):
+// 拖的时候先把通栏藏起来(tbody.sorting),放下后整表重画,通栏回到各自的行下面。
+function enableDragSort(tbody) {
+  let dragged = null, before = '';
+  const order = () => [...tbody.querySelectorAll('tr[data-id]')].map(r => Number(r.dataset.id));
+  tbody.querySelectorAll('tr[data-id]').forEach(tr => {
+    tr.ondragstart = e => {
+      // 只有从小把手上起拖才算(整行可拖的话,想选中一段名字去复制都会变成拖动)
+      if (!tr.__grip) { e.preventDefault(); return; }
+      dragged = tr; before = order().join(',');
+      tr.classList.add('dragging'); tbody.classList.add('sorting');
+      if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', tr.dataset.id); } catch {} }
+    };
+    tr.ondragend = async () => {
+      tr.classList.remove('dragging'); tbody.classList.remove('sorting');
+      tr.__grip = false;
+      if (!dragged) return;
+      dragged = null;
+      const ids = order();
+      if (ids.join(',') === before) { tbody.__muiHTML = null; renderRows(); return; } // 没挪地方:不用存
+      try { await post('upstreams/sort', ids); await load('upstreams'); toast(t('line.sorted'), 'ok'); }
+      catch (e) { toast(e.message, 'err'); await load('upstreams').catch(() => {}); }
+      tbody.__muiHTML = null; // 行在页面上被挪过了:下次重画不能拿旧的那份比对
+      renderRows();
+    };
+    tr.ondragover = e => {
+      if (!dragged) return;
+      e.preventDefault();
+      if (dragged === tr) return;
+      const rect = tr.getBoundingClientRect();
+      tr.parentNode.insertBefore(dragged, (e.clientY - rect.top) / rect.height > 0.5 ? tr.nextSibling : tr);
+    };
+    const grip = tr.querySelector('td.handle');
+    if (grip) {
+      grip.onpointerdown = () => { tr.__grip = true; };
+      grip.onpointerup = () => { tr.__grip = false; };
+    }
+  });
 }
 
 function setResult(id, r) {
@@ -661,6 +725,7 @@ registerActions({
     syncBatch(undefined, cb); // 不整表重画:勾的那个框留着焦点,键盘接着往下勾
   },
   'up.clearSel': () => { selected.clear(); renderRows(); },
+  'up.kind': id => { kind = KINDS.includes(id) ? id : 'all'; closeMenus(); renderRows(); },
   'up.selVisible': () => { visibleUps().forEach(u => selected.add(u.id)); renderRows(); },
   // 测试勾选的:逐条调单条测试(每条都要往各台服务器派发),同时最多 4 条,测完一条亮一条
   'up.batchTest': async (_, btn) => {

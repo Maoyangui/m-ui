@@ -91,7 +91,7 @@
     <h3>Finding your way around</h3>
     <p class="lede">Navigation is on the left, help and feedback are at the top right; things that need you are collected in a row of reminders at the top of the <b data-k="nav.dashboard">Dashboard</b>, and coloured bars at the top of other pages remind you too.</p>
     <ul>
-      <li>The navigation, top to bottom: <b data-k="nav.dashboard">Dashboard</b>, <b data-k="nav.lines">Lines</b>, <b data-k="nav.upstreams">Upstreams</b>, <b data-k="nav.exts">External nodes</b>, <b data-k="nav.users">Users</b>, <b data-k="nav.resellers">Resellers</b>, <b data-k="nav.plans">Plans</b>, <b data-k="nav.rules">Rules</b>, <b data-k="nav.nodes">Servers</b>, <b data-k="nav.cert">Certificate</b>, <b data-k="nav.backup">Backup</b>, <b data-k="nav.ops">Ops</b>, <b data-k="nav.logs">Logs</b>, <b data-k="nav.admin">Admin</b>, <b data-k="nav.settings">Settings</b>.</li>
+      <li>The navigation, top to bottom: <b data-k="nav.dashboard">Dashboard</b>, <b data-k="nav.lines">Lines</b>, <b data-k="nav.upstreams">Upstreams (exits)</b>, <b data-k="nav.exts">External nodes</b>, <b data-k="nav.users">Users</b>, <b data-k="nav.resellers">Resellers</b>, <b data-k="nav.plans">Plans</b>, <b data-k="nav.rules">Rules</b>, <b data-k="nav.nodes">Servers</b>, <b data-k="nav.cert">Certificate</b>, <b data-k="nav.backup">Backup</b>, <b data-k="nav.ops">Ops</b>, <b data-k="nav.logs">Logs</b>, <b data-k="nav.admin">Admin</b>, <b data-k="nav.settings">Settings</b>.</li>
       <li>Bottom left: theme (◐ follow the system, ☀ light, ☾ dark), language and <b data-k="common.logout">Sign out</b>. An arrow next to the version number means an update is available; click it to update (see <a href="#update">Updating</a>).</li>
       <li>Top right: <b data-k="help.btn">Help</b> (this page) and <b data-k="support.btn">Feedback / Support</b> (contact the author, report problems).</li>
       <li><b>Reminders at the top</b>: a failed data-plane reload, servers offline or not synced, certificates needing attention, mainland reachability problems, failing upstreams, a failed scheduled backup and so on, one small chip per kind in a single row, most serious first, each with a link to fix it; when there is nothing to handle the row is not shown. Certificate and reachability rows have <b data-k="reach.dismiss">Got it</b>; they come back when the situation changes. If some kinds are just noise to you, untick them under <b data-k="nav.settings">Settings</b> → <b data-k="set.attn">Dashboard alerts</b> and they stop appearing on the dashboard (their own pages still show them).</li>
@@ -519,7 +519,7 @@
     <h3>Add an upstream</h3>
     <p class="lede">An upstream is an exit server: once added, choose it as a line's <b data-k="line.upstream">Upstream</b> and that line's traffic leaves from there.</p>
     <ol class="steps">
-      <li><b data-k="nav.upstreams">Upstreams</b> page → <b data-k="up.add">Add upstream</b>.</li>
+      <li><b data-k="nav.upstreams">Upstreams (exits)</b> page → <b data-k="up.add">Add upstream</b>.</li>
       <li>Paste the exit node's share link into <b data-k="up.import">Import from share link</b> and click <b data-k="up.parse">Parse</b>, check the fields and save; or pick the type and fill in the fields yourself.</li>
       <li>Click <b data-k="common.test">Test</b> to see the latency, then set it as the upstream of a line on the <b data-k="nav.lines">Lines</b> page.</li>
     </ol>
@@ -550,7 +550,7 @@
     <h3>Lines as upstreams (chaining)</h3>
     <p class="lede">Forward an entry line's traffic into another of your own lines, for example in through a domestic relay and out through an overseas server.</p>
     <ul>
-      <li>On the <b data-k="nav.upstreams">Upstreams</b> page click <b data-k="up.add">Add upstream</b> and choose <b data-k="up.addFromLine">Add a line as upstream</b> from the menu (or the same item under <b data-k="common.more">More</b> at the end of a line's row), then choose the line and <b data-k="up.fromNode">Use its entry on server</b>.</li>
+      <li>On the <b data-k="nav.upstreams">Upstreams (exits)</b> page click <b data-k="up.add">Add upstream</b> and choose <b data-k="up.addFromLine">Add a line as upstream</b> from the menu (or the same item under <b data-k="common.more">More</b> at the end of a line's row), then choose the line and <b data-k="up.fromNode">Use its entry on server</b>.</li>
       <li>Its settings follow the line automatically, even if the line changes port or protocol; it uses dedicated credentials, takes nothing from users' quotas, and traffic is counted once.</li>
       <li>Loops, deleted lines and deleted entry servers are blocked or flagged. Nodes need v0.7.16 or later.</li>
     </ul>
@@ -560,7 +560,7 @@
     <h3>Upstream groups (automatic failover)</h3>
     <p class="lede">Group several upstreams to always use the fastest one that works and switch automatically when it fails.</p>
     <ul>
-      <li><b data-k="nav.upstreams">Upstreams</b> page → <b data-k="up.add">Add upstream</b> → <b data-k="up.addGroup">Add upstream group</b>, pick at least two <b data-k="up.groupMembers">Members</b>, then choose the group as a line's upstream.</li>
+      <li><b data-k="nav.upstreams">Upstreams (exits)</b> page → <b data-k="up.add">Add upstream</b> → <b data-k="up.addGroup">Add upstream group</b>, pick at least two <b data-k="up.groupMembers">Members</b>, then choose the group as a line's upstream.</li>
       <li>Members are tested every 30 seconds; the current one is kept unless it is more than 300 ms slower than the fastest, to avoid flapping. On a switch old connections are closed so apps reconnect at once.</li>
       <li>The Upstreams page shows which member each server is using now.</li>
       <li>Nodes need v0.7.16 or later: as soon as an upstream group exists (even before any line uses it), older nodes refuse the whole sync.</li>

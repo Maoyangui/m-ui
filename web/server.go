@@ -255,6 +255,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc(api+"lines/", s.auth(s.masterOnly(s.handleLineItem)))
 	mux.HandleFunc(api+"lines/sort", s.auth(s.masterOnly(s.handleLineSort)))
 	mux.HandleFunc(api+"upstreams", s.auth(s.masterOnly(s.handleUpstreams)))
+	mux.HandleFunc(api+"upstreams/sort", s.auth(s.masterOnly(s.handleUpstreamSort)))
 	mux.HandleFunc(api+"upstreams/", s.auth(s.masterOnly(s.handleUpstreamItem)))
 	mux.HandleFunc(api+"users", s.auth(s.masterOnly(s.handleUsers)))
 	mux.HandleFunc(api+"users/", s.auth(s.masterOnly(s.handleUserItem)))

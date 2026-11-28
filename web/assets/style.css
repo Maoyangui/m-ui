@@ -1802,6 +1802,21 @@ details.menu.pick .menu-list button.on { background: var(--primary-soft); }
 details.menu.pick .menu-list button.on > b { color: var(--primary-text); }
 details.menu.pick .menu-list button.on::before { content: ""; position: absolute; left: .7rem; top: .78rem; width: .5rem; height: .28rem; border-left: 2px solid var(--primary); border-bottom: 2px solid var(--primary); transform: rotate(-45deg); }
 .set-ctl > details.menu.pick { margin-bottom: .15rem; }
+/* 工具栏里的小号选择框(上游页按来源筛选):和旁边的按钮一样高,宽度跟着字走;展开的清单每项一行 —— 左边名字、右边条数。
+   筛着的时候(.on)边框和字换成强调色:一眼看得出现在列的不是全部 */
+details.menu.pick.sm { display: inline-block; max-width: none; flex: none; }
+details.menu.pick.sm > summary.pick-box { min-width: 6.6rem; padding: 0 1.75rem 0 .7rem; height: var(--ctl-h); min-height: 0; font-size: var(--fs-sm); box-shadow: none; }
+details.menu.pick.sm.on > summary.pick-box { border-color: var(--primary); color: var(--primary-text); background-color: var(--primary-soft); }
+details.menu.pick.sm .menu-list { left: auto; right: 0; min-width: max(100%, 11rem); }
+details.menu.pick.sm .menu-list button { justify-content: space-between; gap: 1.2rem; }
+details.menu.pick.sm .menu-list button > .pick-n { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+details.menu.pick.sm .menu-list button.on > .pick-name { color: var(--primary-text); font-weight: 600; }
+details.menu.pick.sm .menu-list button.on::before { top: 50%; margin-top: -.28rem; }
+details.menu.pick.sm .menu-list button.none > .pick-name { color: var(--muted); }
+/* 上游页拖动排序:拖的时候把展开着的逐台明细(通栏)先藏起来;筛选着不能拖时小把手变淡、不是「抓手」光标 */
+.grid tbody.sorting > tr.up-sub { display: none; }
+.grid tbody.no-drag td.handle { cursor: default; opacity: .35; }
+.grid tbody.no-drag td.handle:hover { color: var(--faint); }
 /* 带说明文字的工具栏:右边的按钮靠右对齐(说明文字有最大宽度,不能指望它把按钮顶过去) */
 .toolbar.intro > .btn, .toolbar.intro > .row, .toolbar.intro > details.menu { margin-left: auto; }
 /* 代理详情:账号那一段的登录地址和下面的资料之间留点距离 */

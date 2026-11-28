@@ -783,11 +783,51 @@ func (s *Server) handleLineSort(w http.ResponseWriter, r *http.Request) {
 
 // ---- 上游 ----
 
+// upstreamOrder 上游列表的顺序:拖过的按拖出来的顺序排在前面(sort 从 1 起),没排过的(sort = 0:从没拖过、或拖完以后新加的)
+// 接在后面、按添加的先后。线路编辑框里的上游下拉也是这个顺序。
+const upstreamOrder = "CASE WHEN sort > 0 THEN 0 ELSE 1 END, sort asc, id asc"
+
+// handleUpstreamSort POST /upstreams/sort [id, …]:保存拖动后的顺序(和线路页的拖动排序一样)。只是面板里的显示顺序,
+// 不动数据面、不影响订阅。
+func (s *Server) handleUpstreamSort(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不允许"})
+		return
+	}
+	var ids []uint
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&ids); err != nil {
+		badRequest(w, err)
+		return
+	}
+	seen := make(map[uint]bool, len(ids))
+	for _, id := range ids {
+		if id == 0 || seen[id] {
+			badRequest(w, errors.New("顺序里有重复或无效的上游"))
+			return
+		}
+		seen[id] = true
+	}
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		for i, id := range ids {
+			if err := tx.Model(&model.Upstream{}).Where("id = ?", id).Update("sort", i+1).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		badRequest(w, err)
+		return
+	}
+	s.audit(r, "upstream", "sort", ids)
+	writeJSON(w, http.StatusOK, map[string]string{"ok": "1"})
+}
+
 func (s *Server) handleUpstreams(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		var ups []model.Upstream
-		s.db.Order("id asc").Find(&ups)
+		s.db.Order(upstreamOrder).Find(&ups)
 		// 线路上游:带上现在连不上的原因(线路停用了、服务器下线了),别等用户断网才发现
 		type row struct {
 			model.Upstream

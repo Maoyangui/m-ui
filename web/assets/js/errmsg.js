@@ -15,6 +15,7 @@ const EN = /*BEGIN*/{
 "自签证书没生成(面板先用 http):%w": "The self-signed certificate could not be created (the panel starts on http): %w",
 "代理面板跟着面板换证书时没能重新监听(重启 m-ui 后生效): %v": "The reseller panel could not restart with the panel’s new certificate (it takes effect after m-ui restarts): %v",
 "代理面板跟面板用同一张证书,已一起换上": "The reseller panel shares the panel’s certificate and has switched to it too",
+"顺序里有重复或无效的上游": "The order contains a duplicate or invalid upstream",
 "未配置 Telegram Bot Token 或 Chat ID": "The Telegram bot token or chat ID is not set",
 "失败: %v": "Failed: %v",
 "重启订阅服务失败: %v": "Restarting the subscription service failed: %v",
