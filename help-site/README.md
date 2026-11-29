@@ -4,7 +4,8 @@
 
 - `zh.html` / `en.html`:帮助正文。界面上的名字都写成 `<b data-k="i18n 键">文字</b>`,`web/help_test.go` 逐个对照
   `web/assets/js/i18n.js`;两种语言的章节 id、顺序要一致(面板按页面跳到对应章节,见 `web/assets/js/app.js` 的 `HELP_ANCHOR`)。
-- `help.css` / `help.js`:版式、目录、页内搜索、代理面板视图(`?view=reseller`)。
+- `help.css` / `help.js`:版式(顶栏的内容和下面几栏同宽居中;够宽时三栏:目录 | 正文 | 右边的「本章内容」)、浅色 / 深色切换
+  (默认跟系统,手动选的记在浏览器里)、页内搜索、代理面板视图(`?view=reseller`)。
 - `support.js`:右下角的「m-ui AI 客服」。由订阅站的客服小窗生成(界面、用法一样),回答由 `https://godusevpn.org/api/support/` 给;
   后台没打开「帮助页」这个渠道时页面上什么都不加。代理面板视图不出入口。
 - `logo.svg`:和 `brand/logo.svg` 同一个文件(测试会核对)。

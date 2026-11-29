@@ -403,3 +403,42 @@ func helpI18n(t *testing.T) map[string]map[string]string {
 	}
 	return out
 }
+
+// 帮助站的版式(用户 2026-11-29 看图后改的):顶栏的内容包在 .head-in 里(和下面几栏同宽、一起居中),顶栏有浅色 / 深色切换,
+// 正文右边有「本章内容」一栏;手动选了主题时浏览器自带的部件也跟着,404 页也认。两种语言都要有,按钮的提示各写各的。
+// 位置对不对、点了有没有用,由测试机上三种浏览器的走查来量;这里只保证这些东西没被改丢。
+func TestHelpSiteLayoutAndThemeSwitch(t *testing.T) {
+	read := func(name string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("..", "help-site", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	has := func(name, body string, wants ...string) {
+		t.Helper()
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("help-site/%s 里没有 %s", name, want)
+			}
+		}
+	}
+	for lang, tips := range map[string][2]string{"zh": {"切换到浅色", "切换到深色"}, "en": {"Switch to light", "Switch to dark"}} {
+		page := read(lang + ".html")
+		has(lang+".html", page,
+			`<header class="head"><div class="head-in">`,
+			`id="theme-btn" data-to-light="`+tips[0]+`" data-to-dark="`+tips[1]+`"`,
+			`<aside class="rail" id="rail"`, `id="rail-chap"`, `id="rail-list"`)
+		// 右栏是导航,不是正文:要在 <main> 外面(客服手册和页内搜索都只取 <main> 里的字)
+		if strings.Index(page, `<aside class="rail"`) < strings.LastIndex(page, "</main>") {
+			t.Errorf("help-site/%s.html 的右栏要放在 </main> 之后", lang)
+		}
+	}
+	has("help.css", read("help.css"),
+		`.head-in {`, `max-width: var(--page-w)`,
+		`:root[data-theme="light"] { color-scheme: light; }`, `color-scheme: dark;`,
+		`@media (min-width: 1360px)`, `container: doc / inline-size`)
+	has("help.js", read("help.js"), `localStorage.setItem('m-ui-theme'`, `function renderRail(`)
+	has("404.html", read("404.html"), `localStorage.getItem('m-ui-theme')`)
+}

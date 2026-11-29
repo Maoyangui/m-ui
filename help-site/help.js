@@ -1,4 +1,5 @@
-// 帮助站的交互:目录(窄屏折叠到顶部)、页内搜索、代理视图、语言切换、复制安装命令、把页面上的「问 AI 客服」接到小窗。
+// 帮助站的交互:目录(窄屏折叠到顶部)、右栏「本章内容」、页内搜索、代理视图、语言切换、浅色 / 深色切换、复制安装命令、
+// 把页面上的「问 AI 客服」接到小窗。
 // zh.html 与 en.html 共用,界面文字都写在各自的 HTML 里(data-* 属性),这里不放任何文案。不请求任何东西,纯本页操作
 // (小窗和它的联网在 support.js 里:后台开着才有;这里只在它在的时候调 window.MUISupport.open)。
 (function () {
@@ -26,6 +27,7 @@
   // ---- 目录 ----
   var links = {}; // id → 目录里的链接
   var items = {}; // id → 目录里的 li
+  var titles = {}; // id → 标题(建目录时记下:之后标题里会多一个 # 链接,再取就不干净了)
   function buildToc() {
     var lastPart = null, ul = null;
     chapters.forEach(function (c) {
@@ -65,7 +67,44 @@
     a.href = '#' + id;
     a.textContent = text;
     links[id] = a;
+    titles[id] = text;
     return a;
+  }
+
+  // ---- 右栏「本章内容」:读到哪一章就列哪一章的小节,读到的那一节标出来(够宽才显示,见 help.css) ----
+  var rail = document.getElementById('rail');
+  var railList = document.getElementById('rail-list');
+  var railChap = document.getElementById('rail-chap');
+  var railFor = null, railLinks = {};
+  function renderRail(chap, found) {
+    if (!rail || !railList) return;
+    if (chap !== railFor) {
+      railFor = chap;
+      railLinks = {};
+      railList.textContent = '';
+      if (railChap) {
+        railChap.textContent = chap ? titles[chap.id] || '' : '';
+        railChap.setAttribute('href', chap ? '#' + chap.id : '#top');
+      }
+      if (chap) sectionsOf(chap).forEach(function (s) {
+        var li = document.createElement('li'), a = document.createElement('a');
+        a.href = '#' + s.id;
+        a.textContent = titles[s.id] || '';
+        li.appendChild(a);
+        railList.appendChild(li);
+        railLinks[s.id] = a;
+      });
+      rail.scrollTop = 0;
+    }
+    each(railList.querySelectorAll('a.active'), function (a) { a.classList.remove('active'); });
+    var on = found && railLinks[found.id];
+    if (on) {
+      on.classList.add('active');
+      // 右栏自己滚到能看见这一项(小节很多的章)
+      var t = on.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop, h = rail.clientHeight;
+      if (t < rail.scrollTop + 40) rail.scrollTop = Math.max(0, t - 40);
+      else if (t > rail.scrollTop + h - 60) rail.scrollTop = t - h + 60;
+    }
   }
 
   // 标题旁的 # 链接,方便复制某一节的地址
@@ -125,7 +164,11 @@
       each(tocList.querySelectorAll('li.c.open'), function (li) { if (!chap || li !== items[chap.id]) li.classList.remove('open'); });
       if (chap && items[chap.id]) items[chap.id].classList.add('open');
     }
-    keepVisible(links[found.id]);
+    renderRail(chap, found);
+    // 三栏时左边目录不列小节(那个链接是藏着的):让目录跟到章名
+    var shownLink = links[found.id];
+    if (shownLink && !shownLink.offsetParent && chap) shownLink = links[chap.id];
+    keepVisible(shownLink);
     if (!searching && userScrolled && history.replaceState) history.replaceState(null, '', '#' + found.id);
   }
   // 目录自己滚到能看见当前项(只动目录,不动页面)。位置按屏幕坐标算:目录是 sticky 的,offsetTop 会随页面滚动变
@@ -314,6 +357,40 @@
     }
     if (e.key === 'Escape' && toc.classList.contains('open')) setTocOpen(false);
   });
+
+  // ---- 浅色 / 深色:默认跟系统;点顶栏的按钮手动切,记在本机(下次打开、404 页、小窗都照这个) ----
+  var themeBtn = document.getElementById('theme-btn');
+  var sysDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function themeNow() {
+    var t = root.getAttribute('data-theme');
+    if (t === 'light' || t === 'dark') return t;
+    return sysDark && sysDark.matches ? 'dark' : 'light';
+  }
+  function labelTheme() {
+    if (!themeBtn) return;
+    var tip = themeBtn.getAttribute(themeNow() === 'dark' ? 'data-to-light' : 'data-to-dark') || '';
+    themeBtn.setAttribute('aria-label', tip);
+    themeBtn.setAttribute('title', tip);
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      var next = themeNow() === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try { localStorage.setItem('m-ui-theme', next); } catch (e) { /* 记不住就只管这一次 */ }
+      // 从面板点过来时地址里带着 ?theme=:去掉它,不然一刷新又回到链接上写的那个
+      if (/[?&]theme=/.test(location.search) && history.replaceState) {
+        var rest = location.search.slice(1).split('&').filter(function (p) { return p && p.split('=')[0] !== 'theme'; });
+        history.replaceState(null, '', location.pathname + (rest.length ? '?' + rest.join('&') : '') + location.hash);
+      }
+      labelTheme();
+    });
+    if (sysDark) {
+      var onSys = function () { labelTheme(); };
+      if (sysDark.addEventListener) sysDark.addEventListener('change', onSys);
+      else if (sysDark.addListener) sysDark.addListener(onSys);
+    }
+    labelTheme();
+  }
 
   // 记住这次看的是哪种语言:直接打开站点首页(index.html)时按它跳
   try { localStorage.setItem('m-ui-lang', /^zh/i.test(document.documentElement.lang || '') ? 'zh' : 'en'); } catch (e) {}
