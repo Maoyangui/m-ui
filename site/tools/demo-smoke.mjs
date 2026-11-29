@@ -167,7 +167,9 @@ const note = lang === 'zh' ? '演示模式,刷新即恢复' : 'Demo mode: resets
 const toastText = () => page.locator('#toast').innerText().catch(() => '');
 await page.goto(`${DEMO}#/dashboard`); await page.waitForTimeout(1000);
 const help = await page.locator('#btn-help').getAttribute('href').catch(() => '');
-if (help && help.startsWith(`help/${lang}.html`)) pass(`帮助说明按钮指向 ${help}`); else fail(`帮助说明按钮地址不对:${help}`);
+// 帮助说明 0.8.3 起在帮助站(单独部署),演示里不再带一份
+if (help && help.startsWith(`https://help.godusevpn.org/${lang}.html`)) pass(`帮助说明按钮指向帮助站 ${help}`); else fail(`帮助说明按钮地址不对:${help}`);
+if (existsSync(join(DIST, 'demo', 'help'))) fail('演示站里还带着帮助页(应该只在帮助站)'); else pass('演示站不再带帮助页');
 // 最近入站连接是一张表三档筛选(连接 / 被拒 / 握手失败),默认显示「连接」;握手 / 认证失败要点「握手失败」才列出
 const dashText = await page.locator('#page').innerText();
 if (/2001:db8:1:2::8/.test(dashText)) pass('最近入站连接含 IPv6 来源'); else fail('最近入站连接没有 IPv6 来源');
@@ -180,12 +182,6 @@ if (await failSeg.count()) {
   if (/198\.51\.100\.23/.test(failText) && /203\.0\.113\.99/.test(failText)) pass('「握手失败」筛选列出握手 / 认证失败的来源'); else fail(`「握手失败」筛选里没有握手 / 认证失败的来源:${failText.slice(0, 200)}`);
   if (/198\.51\.100\.23|203\.0\.113\.99/.test(dashText)) fail('「连接」筛选里混进了握手失败的来源'); else pass('「连接」筛选里不含握手失败的来源');
 } else fail('最近入站连接没有「握手失败」筛选');
-const helpPage = await ctx.newPage();
-helpPage.on('pageerror', e => errors.push('help: ' + e));
-const hr = await helpPage.goto(new URL(help, DEMO).href, { waitUntil: 'load' });
-await helpPage.waitForTimeout(400);
-if (hr && hr.status() === 200 && (await helpPage.locator('#toc a').count()) > 20) pass('帮助说明页在演示里能打开、带目录'); else fail('帮助说明页打不开');
-await helpPage.close();
 
 await page.goto(`${DEMO}#/users`); await page.waitForTimeout(800);
 await page.locator('[data-act="user.renew"]').first().evaluate(b => b.click());
@@ -631,6 +627,81 @@ await page.locator('label.switch:has(#set-rewardEnabled)').click(); await page.w
 await page.locator('[data-act="set.saveAll"]').click(); await page.waitForTimeout(1200);
 const rwOn = await page.locator('.rw-coin').count();
 if (rwOff === 0 && rwOn === 1) pass('设置里关掉流量奖励:金币消失;再打开:金币回来'); else fail(`设置里的开关不对:关 ${rwOff} 开 ${rwOn}`);
+
+// ---- 0.8.3 的新界面 ----
+// 服务器页「检查更新」:两台副机落后一个版本 → 按钮变「立即更新 2」→ 默认全勾 → 下载并校验、重启、已更新
+await page.goto(`${DEMO}#/nodes`); await page.waitForTimeout(900);
+await page.locator('#upd-bar [data-act="nu.check"]').click(); await page.waitForTimeout(1200);
+const nuReady = await page.locator('#upd-bar [data-act="nu.open"] .nu-n').innerText().catch(() => '');
+await page.locator('#upd-bar [data-act="nu.open"]').click().catch(() => {}); await page.waitForTimeout(500);
+const nuPick = await page.evaluate(() => { const list = [...document.querySelectorAll('#nu-pick input[type=checkbox]')]; return { n: list.length, checked: list.filter(c => c.checked).length, text: (document.getElementById('nu-pick') || {}).innerText || '' }; });
+await page.locator('#modal-save').click(); await page.waitForTimeout(1500);
+const nuRun = await page.evaluate(() => ({ rows: document.querySelectorAll('#nu-jobs .nu-row').length, busy: document.querySelectorAll('#nu-jobs .spin').length }));
+await page.waitForTimeout(8500);
+const nuDone = await page.evaluate(() => ({ ok: [...document.querySelectorAll('#nu-jobs .nu-mark')].filter(m => m.textContent === '✓').length, head: (document.getElementById('nu-head') || {}).textContent || '' }));
+await page.locator('#modal-cancel').click().catch(() => {}); await page.waitForTimeout(400);
+await page.locator('#upd-bar [data-act="nu.check"]').click(); await page.waitForTimeout(1200);
+const nuAgain = await page.locator('#upd-bar [data-act="nu.open"]').count();
+if (nuReady === '2' && nuPick.n === 2 && nuPick.checked === 2 && /v0\.8\.2/.test(nuPick.text) && /v0\.8\.3/.test(nuPick.text) && nuRun.rows === 2 && nuRun.busy >= 1 && nuDone.ok === 2 && nuAgain === 0)
+  pass('服务器页「检查更新」:两台可更新、默认全勾、点了走完下载 → 重启 → 已更新,再查已是最新');
+else fail(`服务器页的检查更新 / 立即更新不对:${JSON.stringify({ nuReady, nuPick: { n: nuPick.n, checked: nuPick.checked }, nuRun, nuDone, nuAgain })}`);
+
+// 每台服务器的 Reality 握手目标:扫描同网段 → 候选 → 选一个保存;法兰克福那台是自签证书,「自己的域名」选不了
+await page.evaluate(() => document.querySelector('[data-act="node.reality"][data-id="3"]').click()); await page.waitForTimeout(900);
+await page.locator('#rt-body [data-act="rt.mode"][data-id="site"]').click(); await page.waitForTimeout(300);
+await page.locator('#rt-body [data-act="rt.scan"]').first().click(); await page.waitForTimeout(900);
+const rtBusy = await page.evaluate(() => /\d/.test((document.getElementById('rt-scan') || {}).innerText || ''));
+await page.waitForTimeout(3600);
+const rtCands = await page.locator('#rt-body .rt-cand').count();
+const rtSame = await page.locator('#rt-body .rt-cand .badge.ok').count();
+await page.locator('#rt-body .rt-cand').nth(1).click(); await page.waitForTimeout(300);
+const rtPicked = await page.locator('#rt-site').inputValue().catch(() => '');
+await page.locator('#rt-body [data-act="rt.check"]').click().catch(() => {}); await page.waitForTimeout(700);
+const rtCheck = await page.evaluate(() => { const b = document.getElementById('rt-check'); return b ? b.className : ''; });
+await page.locator('#modal-save').click(); await page.waitForTimeout(900);
+const rtSaved = await page.evaluate(async () => (await import('./js/api.js')).get('nodes/3/reality'));
+await page.evaluate(() => document.querySelector('[data-act="node.reality"][data-id="3"]').click()); await page.waitForTimeout(900);
+await page.locator('#rt-body [data-act="rt.mode"][data-id="self"]').click(); await page.waitForTimeout(300);
+const rtSelfHint = await page.evaluate(() => (document.querySelector('#rt-body .rt-pane') || {}).innerText || '');
+await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
+if (rtBusy && rtCands === 3 && rtSame === 2 && rtPicked === 'shop.example.net' && /ok/.test(rtCheck) && rtSaved.mode === 'site' && rtSaved.site === 'shop.example.net' && rtSaved.follow.length === 1 && rtSelfHint.length > 8 && !/rt\.|undefined/.test(rtSelfHint))
+  pass('Reality 握手目标:扫描出 3 个候选(2 个解析一致),选一个、检测通过、保存生效;自签证书的那台「自己的域名」写明用不了');
+else fail(`Reality 握手目标不对:${JSON.stringify({ rtBusy, rtCands, rtSame, rtPicked, rtCheck, rtSaved, rtSelfHint: rtSelfHint.slice(0, 60) })}`);
+
+// 管理员页:上次登录两行、已登录设备(能踢)、登录日志(收着,点开才取)、通行密钥
+await page.goto(`${DEMO}#/admin`); await page.waitForTimeout(1000);
+const admCard = await page.evaluate(() => ({ ll: document.querySelectorAll('.adm-ll').length, ip: (document.querySelector('.adm-ip') || {}).textContent || '', n: (document.querySelector('[data-act="adm.sessions"] .h-count') || {}).textContent || '', pk: document.querySelectorAll('.adm-pk-row').length }));
+await page.locator('[data-act="adm.sessions"]').click(); await page.waitForTimeout(700);
+const sess0 = await page.evaluate(() => ({ rows: document.querySelectorAll('.adm-sess-row').length, cur: document.querySelectorAll('.adm-sess-row.cur').length, kick: document.querySelectorAll('[data-act="adm.kick"]').length }));
+await page.locator('[data-act="adm.kick"]').first().click(); await page.waitForTimeout(900);
+const sess1 = await page.locator('.adm-sess-row').count();
+await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
+await page.locator('#adm-log > summary').click(); await page.waitForTimeout(800);
+const log0 = await page.evaluate(() => ({ rows: document.querySelectorAll('#adm-log-body tbody tr').length, fail: document.querySelectorAll('#adm-log-body tr.adm-log-fail').length, more: document.querySelectorAll('[data-act="adm.logMore"]').length }));
+await page.locator('[data-act="adm.logMore"]').click(); await page.waitForTimeout(700);
+const log1 = await page.locator('#adm-log-body tbody tr').count();
+await page.locator('[data-act="adm.pkAdd"]').click(); await page.waitForTimeout(400);
+await page.locator('#pk-name').fill('smoke'); await page.locator('#pk-pw').fill('x');
+await page.locator('#modal-save').click(); await page.waitForTimeout(900);
+const pkErr = await page.evaluate(() => (document.getElementById('modal-err') || {}).textContent || '');
+await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
+if (admCard.ll === 2 && admCard.ip === '198.51.100.7' && admCard.n === '3' && admCard.pk === 2 && sess0.rows === 3 && sess0.cur === 1 && sess0.kick >= 2 && sess1 === 2 && log0.rows === 30 && log0.fail >= 3 && log0.more === 1 && log1 === 46 && pkErr.length > 10)
+  pass('管理员页:上次登录分两行、已登录设备 3 台踢掉一台剩 2 台、登录日志先给 30 条再点出全部 46 条(失败的标出来)、通行密钥两把,演示里不真绑定');
+else fail(`管理员页的新界面不对:${JSON.stringify({ admCard, sess0, sess1, log0, log1, pkErr: pkErr.slice(0, 40) })}`);
+
+// 上游页:按来源筛选的选择框在,行首有拖动把手;调顺序的接口在演示里生效
+await page.goto(`${DEMO}#/upstreams`); await page.waitForTimeout(900);
+const upUi = await page.evaluate(() => ({ handles: document.querySelectorAll('#page td.handle').length, rows: document.querySelectorAll('#page tbody tr[data-id], #page tbody tr.up-row').length }));
+const upSort = await page.evaluate(async () => {
+  const api = await import('./js/api.js');
+  const before = (await api.get('upstreams')).map(u => u.id);
+  await api.post('upstreams/sort', [...before].reverse());
+  const after = (await api.get('upstreams')).map(u => u.id);
+  await api.post('upstreams/sort', before);
+  return { before, after };
+});
+if (upUi.handles >= 2 && upSort.before.length >= 2 && upSort.after.join() === [...upSort.before].reverse().join()) pass(`上游页:${upUi.handles} 行都有拖动把手,调顺序在演示里生效`);
+else fail(`上游页的排序不对:${JSON.stringify({ upUi, upSort })}`);
 
 // 请求审计
 const external = requests.filter(u => !u.startsWith(origin));

@@ -1036,6 +1036,124 @@ function demoFw(method, seg, body) {
   throw demoErr(404, '路径无效');
 }
 
+// ---- 0.8.3 的新界面(都只在本页内存里)----
+const demoSay = (zhText, enText) => ((localStorage.getItem('m-ui-lang') || navigator.language || 'en').startsWith('zh') ? zhText : enText);
+// 服务器页「检查更新」:演示里两台副机落后一个版本、主机已经是最新 —— 点「立即更新」能走完「勾选 → 下载并校验 → 重启 → 已更新」,不动本页
+const UPD = { latest: 'v0.8.3', old: 'v0.8.2', runAt: {}, done: new Set() };
+function demoNodesUpdate(body) {
+  const action = (body && body.action) || 'status', ids = (body && body.ids) || [];
+  if (!['check', 'status', 'run'].includes(action)) throw demoErr(400, '不认识的操作');
+  if (action === 'run' && !ids.length) throw demoErr(400, '没有选服务器');
+  const list = S.nodes.nodes || [];
+  if (action === 'run') for (const id of ids) { const n = list.find(x => x.id === id); if (n && !n.isLocal && n.enabled !== false && !UPD.done.has(id)) UPD.runAt[id] = Date.now(); }
+  const view = n => {
+    const base = { id: n.id, name: n.name, isLocal: !!n.isLocal, latest: UPD.latest, canUpdate: true };
+    if (n.isLocal) return { ...base, current: UPD.latest, hasUpdate: false };
+    if (n.enabled === false) return { ...base, current: '', latest: '', hasUpdate: false, disabled: true };
+    const ran = UPD.runAt[n.id] ? Date.now() - UPD.runAt[n.id] : -1;
+    if (ran >= 6000) { UPD.done.add(n.id); delete UPD.runAt[n.id]; }
+    if (UPD.done.has(n.id)) return { ...base, current: UPD.latest, hasUpdate: false };
+    if (ran >= 3000) return { ...base, current: UPD.old, hasUpdate: true, offline: true }; // 换好程序、正在重启的那几秒
+    return { ...base, current: UPD.old, hasUpdate: true, updating: ran >= 0 };
+  };
+  return { nodes: list.filter(n => action === 'check' || ids.includes(n.id)).map(view) };
+}
+// 每台服务器的 Reality 握手目标(和后端 web/node_reality.go 同一口径):扫描三秒出结果,候选都是文档保留的域名和地址
+const RT = {};
+const rtCands = (id, wide) => [
+  { domain: 'cdn.example.org', ip: '203.0.113.' + (20 + id), ms: 2, issuer: "Let's Encrypt", days: 74, sameIp: true },
+  { domain: 'shop.example.net', ip: '203.0.113.' + (60 + id), ms: 3, issuer: 'Google Trust Services', days: 51, sameIp: true },
+  { domain: 'mail.example.com', ip: '203.0.113.' + (112 + id), ms: 3, issuer: 'ZeroSSL', days: 38, sameIp: false },
+  ...(wide ? [{ domain: 'git.example.org', ip: '198.51.100.' + (7 + id), ms: 6, issuer: "Let's Encrypt", days: 80, sameIp: true }] : []),
+];
+function demoReality(method, id, body) {
+  const n = (S.nodes.nodes || []).find(x => x.id === id);
+  if (!n) throw demoErr(404, '服务器不存在');
+  const r = RT[id] || (RT[id] = { scanAt: 0, wide: false });
+  const scan = () => {
+    const run = !!r.scanAt && Date.now() - r.scanAt < 3000, total = r.wide ? 1021 : 253;
+    return { running: run, wide: r.wide, at: r.scanAt && !run ? Math.floor(r.scanAt / 1000) + 3 : 0, total: r.scanAt ? total : 0,
+      done: !r.scanAt ? 0 : run ? Math.round(total * (Date.now() - r.scanAt) / 3000) : total, open: !r.scanAt ? 0 : run ? 3 : (r.wide ? 9 : 6),
+      candidates: r.scanAt && !run ? rtCands(id, r.wide) : [] };
+  };
+  const follow = S.lines.filter(l => l.enabled !== false && (l.tls || {}).mode === 'reality' && (l.allNodes || (l.nodeIds || []).includes(id))).map(l => l.name);
+  // 主机和新加坡那台签了正式的域名证书,能选「自己的域名」;法兰克福那台用的是自签证书
+  const self = n.isLocal ? { ok: true, domain: 'tokyo.example.com' } : id === 2 ? { ok: true, domain: 'sg.example.com' } : { ok: false, why: 'selfsigned' };
+  if (method === 'GET') return { mode: n.realityMode || '', site: n.realitySite || '', follow, fixed: [], self, scan: scan() };
+  if (method === 'POST') {
+    const action = body && body.action;
+    if (action === 'scan') { r.scanAt = Date.now(); r.wide = !!body.wide; return { scan: scan() }; }
+    if (action === 'check') {
+      const server = String(body.server || '').trim().toLowerCase();
+      if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(server)) throw demoErr(400, '握手目标要填域名,不带协议和端口');
+      return /\.(example|invalid|test)$/.test(server) ? { ok: false, error: 'connect' } : { ok: true, ms: 2 + (server.length % 6) };
+    }
+    throw demoErr(400, '不认识的操作');
+  }
+  const mode = String((body && body.mode) || '');
+  if (!['', 'site', 'self'].includes(mode)) throw demoErr(400, '不认识的握手目标类型');
+  const site = mode === 'site' ? String(body.site || '').trim().toLowerCase() : mode === 'self' ? self.domain || '' : '';
+  if (mode === 'site' && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(site)) throw demoErr(400, '握手目标要填域名,不带协议和端口');
+  if (mode === 'self' && !self.ok) throw demoErr(400, '这台服务器的线路默认证书不是正式的域名证书,不能用自己的域名当握手目标');
+  n.realityMode = mode; n.realitySite = site;
+  return ok({ mode, site, follow, fixed: [] });
+}
+// 管理员页:已登录设备、登录日志、通行密钥。来源都是文档保留的地址
+const DEMO_UA = {
+  chromeWin: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+  safariIos: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1',
+  firefoxMac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:144.0) Gecko/20100101 Firefox/144.0',
+  edgeWin: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0',
+  script: 'python-requests/2.32.3',
+};
+S.sessions = [
+  { id: 'demo-current', ip: '203.0.113.5', ua: navigator.userAgent, via: 'password', createdAt: now() - 2 * 3600, seenAt: now(), exp: now() + 6 * 86400, current: true },
+  { id: 'demo-phone', ip: '198.51.100.7', ua: DEMO_UA.safariIos, via: 'passkey', createdAt: now() - 26 * 3600, seenAt: now() - 40 * 60, exp: now() + 5 * 86400, current: false },
+  { id: 'demo-laptop', ip: '2001:db8:3c4d::15', ua: DEMO_UA.firefoxMac, via: 'password', createdAt: now() - 3 * 86400, seenAt: now() - 5 * 3600, exp: now() + 4 * 86400, current: false },
+];
+S.passkeys = [
+  { id: 1, name: 'MacBook Touch ID', rpId: location.hostname, synced: true, createdAt: now() - 21 * 86400, lastUsedAt: now() - 26 * 3600, lastUsedIp: '198.51.100.7' },
+  { id: 2, name: 'YubiKey 5C', rpId: location.hostname, synced: false, createdAt: now() - 9 * 86400, lastUsedAt: 0, lastUsedIp: '' },
+];
+// 46 条登录记录:自己的三台设备轮着登,中间夹着几次输错密码、验证码,和两段来自陌生地址的试探
+S.logins = Array.from({ length: 46 }, (_, i) => {
+  const mine = [['203.0.113.5', DEMO_UA.chromeWin], ['198.51.100.7', DEMO_UA.safariIos], ['2001:db8:3c4d::15', DEMO_UA.firefoxMac]][i % 3];
+  const row = { id: 46 - i, at: now() - 2 * 3600 - i * 19000 - (i % 7) * 600, user: 'admin', ip: mine[0], ua: mine[1], ok: true, via: i % 3 === 1 ? 'passkey' : 'password', note: '' };
+  if (i % 11 === 5) return { ...row, ok: false, via: 'password', note: 'totp' };
+  if (i % 9 === 4) return { ...row, ok: false, via: 'password', note: 'password' };
+  if (i % 13 === 8) return { ...row, user: i % 2 ? 'root' : 'administrator', ip: '192.0.2.' + (40 + i), ua: i % 2 ? DEMO_UA.script : DEMO_UA.edgeWin, ok: false, via: 'password', note: 'password' };
+  return row;
+});
+function demoLogins(query) {
+  const q = new URLSearchParams(query), before = Number(q.get('before')) || 0;
+  let limit = Number(q.get('limit')) || 50; if (limit <= 0 || limit > 200) limit = 50;
+  const rows = S.logins.filter(l => !before || l.id < before);
+  return { logins: clone(rows.slice(0, limit)), more: rows.length > limit, total: S.logins.length };
+}
+function demoAdminExtra(seg, method, body) {
+  if (seg[1] === 'sessions' && seg[2] === 'kick') {
+    const id = String((body && body.id) || '');
+    if (body && body.all) { const n = S.sessions.filter(s => !s.current).length; S.sessions = S.sessions.filter(s => s.current); return ok({ kicked: n }); }
+    if (!id) throw demoErr(400, '要踢出哪个设备');
+    const hit = S.sessions.find(s => s.id === id);
+    if (!hit) throw demoErr(400, '这个设备已经不在登录状态了');
+    if (hit.current) throw demoErr(400, '这是你现在用的设备;要退出请点右上角的「退出登录」');
+    S.sessions = S.sessions.filter(s => s.id !== id);
+    return ok({ kicked: 1 });
+  }
+  if (seg[1] === 'passkey') {
+    if (seg[2] === 'delete') {
+      const id = Number(body && body.id);
+      if (!S.passkeys.some(p => p.id === id)) throw demoErr(400, '没有这把通行密钥');
+      S.passkeys = S.passkeys.filter(p => p.id !== id);
+      return ok({ passkeys: clone(S.passkeys) });
+    }
+    // 绑定要浏览器和设备真的做一次指纹 / 面容确认,演示里不做
+    throw new ApiError(400, demoSay('演示里不绑定真的通行密钥:真面板上这一步会弹出浏览器的指纹 / 面容确认', 'The demo does not register real passkeys: on a real panel the browser asks for your fingerprint or face at this step'));
+  }
+  return null;
+}
+
 function route(method, path, query, body) {
   const seg = path.split('/');
   const id = Number(seg[1]);
@@ -1056,6 +1174,7 @@ function route(method, path, query, body) {
         if (seg[2] === 'sub') { const u = find(S.users, id); return { link: subUrl(u), clash: subUrl(u) + '?format=clash', json: subUrl(u) + '?format=json' }; } return clone(S.users);
       case 'plans': return S.plans.map(planView);
       case 'nodes':
+        if (seg[2] === 'reality') return demoReality('GET', id, null);
         if (seg[2] === 'disk-clean') return demoDiskClean(id, false);
         if (seg[2] === 'quota') { const n = (S.nodes.nodes || []).find(x => x.id === id); if (!n) throw demoErr(404, '服务器不存在'); return { quota: n.quota ? clone(n.quota) : null, enabled: n.enabled !== false, suspended: !!n.suspended }; }
         return clone(S.nodes);
@@ -1077,6 +1196,7 @@ function route(method, path, query, body) {
           cc: 'bbr', qdisc: 'fq', nofile: 1048576, ntp: 'yes', tuned: true, limits: true,
           warp: { ...((o.info || {}).warp || {}), installed: true, service: 'active', socks: 'active', port: 40000, listening: true, status: 'Connected', exit: 'on', exitIp: '104.28.0.1', exitLoc: 'JP', exitColo: 'NRT' } };
         o.status = o.status || { running: false, log: [] };
+        o.warpGuard = { rssMb: 118, limitMb: 409, logMb: 3, restarts: 0, lastRestart: 0 };
         if (!(o.tasks || []).some(x => x.name === 'disk-clean')) o.tasks = [...(o.tasks || []), { name: 'disk-clean', title: '清理磁盘', desc: '清掉软件包缓存、把 journald 回收到上限、超过 100MB 的文本日志只留最后 5MB、删掉一天前轮转下来的旧日志,并装一个每小时检查的定时器(syslog 超过 200MB 就立刻轮转)。不碰 m-ui 的数据和备份' }];
         o.disk = { path: '/etc/m-ui', total: 40 * 1073741824, used: 11 * 1073741824, free: 29 * 1073741824, logs: 1.2 * 1073741824, cache: 0.3 * 1073741824, swap: 2 * 1073741824, at: now() };
         return o; }
@@ -1103,11 +1223,15 @@ function route(method, path, query, body) {
         if (t === 'password') return { password: rnd(Number(new URLSearchParams(query).get('len')) || 16) };
         return { privateKey: 'demo-private-key-' + rnd(24), publicKey: 'demo-public-key-' + rnd(24) }; }
       case 'admin': case 'self':
+        if (seg[0] === 'admin' && seg[1] === 'sessions') return { sessions: clone(S.sessions) };
+        if (seg[0] === 'admin' && seg[1] === 'logins') return demoLogins(query);
         if (seg[1] === 'api' && seg[2] === 'keys' && seg[4] === 'logs') return demoKeyLogs(seg[0], seg[3], query);
         if (seg[1] === 'api' && seg[2] === 'keys') return { keys: S.apiKeys[seg[0]].map(k => demoApiKeys(seg[0], 'GET', k.id)), perms: API_PERMS, you: '203.0.113.5' };
         if (seg[0] === 'admin' && seg[1] === 'info') { // 演示里外部 API 开着:看得到密钥列表(默认密钥和一把只读、限了来源的);两步验证可以走一遍开启流程
           const i = listByPrefix(path) ?? {};
-          return { ...i, apiEnabled: S.apiOn !== false, totpEnabled: !!S.totpOn, totpPending: S.totpPending ? { secret: S.totpPending } : undefined };
+          // 上次登录(两行:时间、来源)、已登录设备的个数、绑了两把通行密钥
+          return { ...i, apiEnabled: S.apiOn !== false, totpEnabled: !!S.totpOn, totpPending: S.totpPending ? { secret: S.totpPending } : undefined,
+            prevLogin: { at: now() - 26 * 3600, ip: '198.51.100.7', via: 'passkey' }, sessions: S.sessions.length, passkeys: clone(S.passkeys), passkeyWhy: '' };
         }
         return listByPrefix(path) ?? {};
       default: return listByPrefix(path) ?? {};
@@ -1115,9 +1239,13 @@ function route(method, path, query, body) {
   }
   // 写操作:只改内存
   switch (seg[0]) {
-    case 'login': return { username: 'admin' };
+    case 'login': if (seg[1] === 'passkey') throw new ApiError(400, demoSay('演示里不用登录', 'No sign-in is needed in the demo')); return { username: 'admin' };
     case 'logout': return ok();
-    case 'settings': Object.assign(S.settings, body || {}); return ok({ note: 'Demo mode' });
+    case 'settings': Object.assign(S.settings, body || {});
+      // 大陆连通检测「巡检的服务器」:去掉勾的那几台不再参加巡检,服务器页那一格写「不巡检」
+      if (body && 'reachSkipNodes' in body) S.reach.skip = String(body.reachSkipNodes || '').split(',').map(Number).filter(Boolean);
+      return ok({ note: 'Demo mode' });
+    case 'nodes-update': return demoNodesUpdate(body);
     case 'logs': // 清空某一类日志;改「记录日志」开关和记录级别
       if (method === 'DELETE') { S.logsCleared[new URLSearchParams(query).get('kind') || 'core'] = true; return ok(); }
       if (body && body.enabled !== undefined) S.settings.logEnabled = String(body.enabled);
@@ -1204,6 +1332,13 @@ function route(method, path, query, body) {
       return ok();
     }
     case 'upstreams': {
+      if (seg[1] === 'sort') { // 拖动排序:按给的 id 顺序排,没给的排在后面
+        const ids = Array.isArray(body) ? body.map(Number) : [];
+        const at = i => { const k = ids.indexOf(i); return k < 0 ? ids.length : k; };
+        S.upstreams = S.upstreams.map((u, k) => [u, k]).sort((a, b) => at(a[0].id) - at(b[0].id) || a[1] - b[1]).map(x => x[0]);
+        S.upstreams.forEach((u, k) => { u.sort = k + 1; });
+        return ok();
+      }
       if (seg[1] === 'test') return S.upstreams.map(u => ({ id: u.id, servers: demoUpTest(u) }));
       if (seg[1] === 'health') { S.upstreams.forEach(demoUpTest); S.health.lastRun = now(); return ok(); } // 立即巡检
       if (seg[1] === 'parse') return { name: 'Parsed upstream', type: 'shadowsocks', options: { server: '203.0.113.20', server_port: 8388, method: 'aes-256-gcm', password: 'demo' } };
@@ -1272,6 +1407,7 @@ function route(method, path, query, body) {
         return ok({ changed });
       }
       const n = find(list, id);
+      if (seg[2] === 'reality') return demoReality(method, id, body);
       if (seg[2] === 'test') return { ok: true, version: 'demo', hostname: 'demo', coreRunning: true };
       // 编辑中转入口时现问端口:演示里新加坡那台的 30001 被 realm 占着(和它上报的「端口被占」是同一件事)
       if (seg[2] === 'port-check') return id === 2 && Number((body || {}).port) === 30001 ? { asked: true, free: false, self: false, by: 'realm' } : { asked: true, free: true, self: false, by: '' };
@@ -1438,6 +1574,7 @@ function route(method, path, query, body) {
     case 'ops': if (seg[1] === 'warp-check') return { exit: 'on', ip: '104.28.0.1', loc: 'US', colo: 'LAX' }; return ok();
     case 'agent': if (seg[1] === 'rotate') return { token: 'demo-' + rnd(32) }; return ok();
     case 'admin': case 'self':
+      if (seg[0] === 'admin') { const extra = demoAdminExtra(seg, method, body); if (extra) return extra; }
       if (seg[1] === 'api' && seg[2] === 'keys') return demoApiKeys(seg[0], method, seg[3], seg[4], body);
       if (seg[0] === 'admin' && seg[1] === 'api' && !seg[2]) { S.apiOn = !!(body && body.enabled); return { enabled: S.apiOn }; }
       if (seg[0] === 'admin' && seg[1] === 'totp') {
