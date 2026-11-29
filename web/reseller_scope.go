@@ -203,7 +203,7 @@ func (s *Server) resellerStatus(r *http.Request, rid uint) map[string]interface{
 
 func (s *Server) onlineResellerUsers(rid uint) []string {
 	mine := s.resellerUserNames(rid)
-	return filterNames(mergeIPs(s.run.Onlines().Users, s.run.Hub().RemoteOnlineUsers()), mine)
+	return filterNames(s.liveOnlineUsers(), mine)
 }
 
 // nodeBriefs 服务器的 id / 名字 / 是否本机,给代理面板的线路选择器用(代理看不到服务器页)。

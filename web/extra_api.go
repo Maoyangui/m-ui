@@ -94,7 +94,9 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleOnlines(w http.ResponseWriter, r *http.Request) {
 	o := s.run.Onlines()
-	users := mergeIPs(o.Users, s.run.Hub().RemoteOnlineUsers())
+	// 在线用户 = 现在数得出在线来源的(和下面的设备数同一份数据,见 liveOnlineUsers 上面的说明)
+	allIPs := s.onlineIPsAll()
+	users := usersWithIPs(allIPs)
 	counts := s.run.ConnCounts()
 	// 线路和上游的在线灯:本机的加上各台副机的(主机自己不跑线路时,只看本机永远是灰的)。
 	// 线路:最近有真实流量、而且有用户连着才亮(用户 N4)。只看入站字节的话,REALITY / AnyTLS 把认证不过的探测
@@ -115,7 +117,7 @@ func (s *Server) handleOnlines(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]interface{}{
 		"users": users, "lines": lines, "upstreams": ups, "connCounts": counts,
-		"devices": onlineDevices(users, s.onlineIPsAll(), s.relayIPs()),
+		"devices": onlineDevices(users, allIPs, s.relayIPs()),
 	}
 	if scope(r) == 0 { // 主面板与副机面板:在线的代理名下用户 → 代理名(用户页只列直属用户,概况的链接据此指到代理;副机库里同样有代理和归属)
 		out["owners"] = s.onlineOwners(users)

@@ -104,7 +104,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"goroutines":    runtime.NumGoroutine(),
 		"version":       Version,
 		"repo":          brand.Repo,
-		"onlineUsers":   len(mergeIPs(s.run.Onlines().Users, s.run.Hub().RemoteOnlineUsers())), // 含副机上的在线用户
+		"onlineUsers":   len(s.liveOnlineUsers()), // 含副机上的在线用户
 		"linesEnabled":  linesEnabled,
 		"resellerUsers": resellerUsers,
 	}

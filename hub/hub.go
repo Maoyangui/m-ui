@@ -1061,13 +1061,10 @@ type Hub struct {
 	remoteOnline map[uint][]string
 	// remoteOnlineUps 副机上报的「最近有真实出站字节的上游名」:上游页的在线灯(老副机不报,为空)
 	remoteOnlineUps map[uint][]string
-	// seenUsers 各副机报上来在线(有在线 IP)的用户最近一次出现的时间:在线名单按 onlineWindow 取,
-	// 不只看最新一份报告 —— 设备安静一分钟就从名单里掉出去、下一次走流量又回来,在线人数会乱跳
-	seenUsers map[string]int64
-	nodeNames map[uint]string
-	revision  string
-	stop      chan struct{}
-	wg        sync.WaitGroup
+	nodeNames       map[uint]string
+	revision        string
+	stop            chan struct{}
+	wg              sync.WaitGroup
 	// clients 每台副机一个 HTTP 客户端(各自的连接池),按「这台副机现在是谁」区分(见 clientFor)
 	clients map[uint]*nodeClient
 	// idents 各副机上一轮的 API 地址 + 令牌:变了就当换了一台新机器(见 noteIdentity)
@@ -1109,7 +1106,7 @@ const clientTimeout = 6 * time.Minute
 func New(d Deps) *Hub {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Hub{d: d, status: map[uint]*NodeStatus{}, pushed: map[uint]string{}, remote: map[uint]map[string][]string{}, remoteAt: map[uint]int64{},
-		remoteLines: map[uint]map[string]map[string][]string{}, remoteOnline: map[uint][]string{}, remoteOnlineUps: map[uint][]string{}, seenUsers: map[string]int64{}, nodeNames: map[uint]string{}, stop: make(chan struct{}), rejects: map[string][]rejectAt{},
+		remoteLines: map[uint]map[string]map[string][]string{}, remoteOnline: map[uint][]string{}, remoteOnlineUps: map[uint][]string{}, nodeNames: map[uint]string{}, stop: make(chan struct{}), rejects: map[string][]rejectAt{},
 		upHealth: map[uint][]UpstreamHealth{}, kicking: map[string]*kickCall{}, gates: map[uint]chan struct{}{}, ipsBusy: map[uint]bool{},
 		ctx: ctx, cancel: cancel,
 		clients: map[uint]*nodeClient{}, idents: map[uint]string{}, pushFail: map[uint]*pushFailure{},
@@ -1461,11 +1458,6 @@ func (h *Hub) applyResult(r *nodeResult) {
 	h.remoteLines[r.n.Id] = r.rep.OnlineLinesByIP
 	h.remoteOnline[r.n.Id] = r.rep.OnlineLines
 	h.remoteOnlineUps[r.n.Id] = r.rep.OnlineUpstreams
-	for u, ips := range r.rep.Onlines {
-		if len(ips) > 0 {
-			h.seenUsers[u] = h.remoteAt[r.n.Id]
-		}
-	}
 	h.nodeNames[r.n.Id] = r.n.Name
 	h.upHealth[r.n.Id] = r.rep.Upstreams // 这一轮没有结果就清空:副机改了线路、不再用任何上游时不该留着旧数据
 	h.mu.Unlock()
@@ -2542,35 +2534,8 @@ func (h *Hub) RemoteIPLines(user string) map[string][]string {
 	return out
 }
 
-// RemoteOnlineUsers 返回在任一副机上在线的用户名。
-func (h *Hub) RemoteOnlineUsers() []string {
-	now := time.Now().Unix()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	set := map[string]bool{}
-	for id, m := range h.remote {
-		if !h.freshLocked(id, now) {
-			continue
-		}
-		for u, ips := range m {
-			if len(ips) > 0 {
-				set[u] = true
-			}
-		}
-	}
-	// 最近 onlineWindow 内在任一台副机上在线过的也算(只用于显示;设备数并集仍只看各台最新的在线 IP)
-	for u, at := range h.seenUsers {
-		if now-at > onlineWindow {
-			delete(h.seenUsers, u)
-			continue
-		}
-		set[u] = true
-	}
-	return keys(set)
-}
-
-// onlineWindow 用户多久没在任何副机上出现才从在线名单里拿掉(秒),和 jobs.OnlineWindow 同一个口径。
-const onlineWindow = 120
+// 副机上谁在线:看 RemoteIPsAll(各台最新一份报告里的在线来源)。以前另有一份「最近 2 分钟在任一台出现过」的名单给在线灯用,
+// 叠在各台设备表的 1 分钟之上,用户断开 3 分钟灯才灭(用户 2026-11-29),已经去掉:在线灯和设备数用同一份数据。
 
 // RemoteOnlineLines 各台在线副机上现在有人在用的线路名(并集)。主机自己不部署线路(只分发订阅)时,
 // 本机的在线线路永远是空的,线路页的在线灯、概况的「有连接的线路」要把副机的算进来。

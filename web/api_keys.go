@@ -918,18 +918,35 @@ func permTitle(p string) string {
 
 // ---- 运行时数据(测试里没有 runner 时当作没人在线、没有副机状态) ----
 
+// 「在线」的口径(用户 2026-11-29):现在数得出在线来源的用户 —— 设备表里有他的来源,即最近 1 分钟内有流量(core.Limiter 的
+// idleWindow)。用户名前的绿灯、在线人数、外部 API 的在线名单都按它,和同一页上的设备数、在线 IP 是同一份数据:
+// 设备数归零的那一刻灯也灭。以前在线名单另按「最近 2 分钟有流量」算,副机上的用户还要再叠上那台设备表的 1 分钟,
+// 断开 3 分钟灯才灭,而设备数、「最近在线」早就写着不在线了。
+
+// usersWithIPs 有在线来源的用户名,按名字排好。
+func usersWithIPs(all map[string][]string) []string {
+	out := make([]string, 0, len(all))
+	for u, ips := range all {
+		if len(ips) > 0 {
+			out = append(out, u)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (s *Server) localOnlineUsers() []string {
 	if s.run == nil {
 		return nil
 	}
-	return s.run.Onlines().Users
+	return usersWithIPs(s.run.OnlineIPsAll())
 }
 
 func (s *Server) liveOnlineUsers() []string {
 	if s.run == nil {
 		return []string{}
 	}
-	return mergeIPs(s.run.Onlines().Users, s.run.Hub().RemoteOnlineUsers())
+	return usersWithIPs(s.onlineIPsAll())
 }
 
 func (s *Server) hubStatuses() map[uint]hub.NodeStatus {

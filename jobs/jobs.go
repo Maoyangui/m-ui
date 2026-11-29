@@ -207,9 +207,9 @@ func (s *Scheduler) loop(name string, every time.Duration, fn func()) {
 	}()
 }
 
-// OnlineWindow 最近多久有过流量算「在线」。只看最近一个统计周期(10 秒)的话,手机这类断断续续走流量的设备
-// 会在名单里不停地进进出出,在线人数跟着乱跳;给一个窗口,显示才稳。只用于显示(在线名单、线路 / 上游的在线灯),
-// 设备数限制看的是 Limiter 里的在线 IP,不看这里。
+// OnlineWindow 最近多久有过流量,线路 / 上游的在线灯算亮。只看最近一个统计周期(10 秒)的话灯会一闪一闪;给一个窗口,显示才稳。
+// 只用于显示。用户的在线灯和在线人数不看这里(0.8.3 起):它们按设备表里有没有在线来源算,和设备数同一个口径
+// (见 web 的 liveOnlineUsers);线路的灯还要「有用户连着」才亮,实际也跟着设备表走。
 const OnlineWindow = 120 * time.Second
 
 // Onlines 返回在线对象:最近 OnlineWindow 内有过流量的用户、线路、上游。

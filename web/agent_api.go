@@ -550,13 +550,11 @@ func (s *Server) handleAgentReport(w http.ResponseWriter, r *http.Request) {
 			DelayMs: h.DelayMs, Method: h.Method, Error: h.Error, CheckedAt: h.CheckedAt, Fails: h.Fails})
 	}
 	o := s.run.Onlines()
-	allIPs := s.run.OnlineIPsAll() // 一次锁拿全量,不按用户逐个抢数据面的锁
-	for _, u := range o.Users {
-		rep.Onlines[u] = allIPs[u]
-	}
-	// 本周期没流量但仍在线(空闲窗口内)的 IP 也要上报:用户自己的设备数限制、代理设备池都要靠它跨机并集判定
-	for u, ips := range allIPs {
-		if _, ok := rep.Onlines[u]; !ok && len(ips) > 0 {
+	// 在线用户和来源直接取设备表(一次锁拿全量,不按用户逐个抢数据面的锁):空闲窗口内还在线的都报,没有来源了的不报。
+	// 用户自己的设备数限制、代理设备池要靠它跨机并集判定;主机的在线灯、在线人数也按它(以前「最近 2 分钟有流量、
+	// 但来源已经放掉」的用户会带着一个空列表报上去,主机据此又多亮 2 分钟的灯)
+	for u, ips := range s.run.OnlineIPsAll() {
+		if len(ips) > 0 {
 			rep.Onlines[u] = ips
 		}
 	}
