@@ -8,7 +8,7 @@
 - `support.js`:右下角的「m-ui AI 客服」。由订阅站的客服小窗生成(界面、用法一样),回答由 `https://godusevpn.org/api/support/` 给;
   后台没打开「帮助页」这个渠道时页面上什么都不加。代理面板视图不出入口。
 - `logo.svg`:和 `brand/logo.svg` 同一个文件(测试会核对)。
-- `_headers`:Cloudflare Pages 的响应头(安全策略只放行自己和订阅站的接口)。
+- `_headers`:响应头(安全策略只放行自己和订阅站的接口;HSTS)。用 http:// 打开时页面最前面的一句脚本会换成 https(静态托管不替人转)。
 
 - `404.html`:地址不对时的那一页;`.assetsignore`:不上传的文件(这份说明)。
 
