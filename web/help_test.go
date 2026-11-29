@@ -169,7 +169,7 @@ func TestHelpAnchorsFromPanel(t *testing.T) {
 func TestUnauthorizedTellsResellerPanel(t *testing.T) {
 	s := &Server{sessions: map[string]session{}}
 	ok := func(w http.ResponseWriter, r *http.Request) { t.Fatal("没登录不该放行") }
-	call := func(h http.HandlerFunc, cookie *http.Cookie) map[string]string {
+	call := func(h http.HandlerFunc, cookie *http.Cookie) map[string]interface{} {
 		r := httptest.NewRequest(http.MethodGet, "http://x/app/api/status", nil)
 		if cookie != nil {
 			r.AddCookie(cookie)
@@ -179,19 +179,23 @@ func TestUnauthorizedTellsResellerPanel(t *testing.T) {
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("应 401,得 %d", w.Code)
 		}
-		var body map[string]string
+		var body map[string]interface{}
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
 		return body
 	}
 	for _, c := range []*http.Cookie{nil, {Name: resellerCookie, Value: "no-such-session"}} {
-		if b := call(s.rauth(ok), c); b["scope"] != "reseller" || b["error"] == "" {
+		if b := call(s.rauth(ok), c); b["scope"] != "reseller" || b["error"] == nil || b["error"] == "" {
 			t.Fatalf("代理面板的 401 要带 scope=reseller 和错误文字,得 %v", b)
 		}
 	}
-	if b := call(s.auth(ok), nil); b["scope"] != "" {
+	if b := call(s.auth(ok), nil); b["scope"] != nil {
 		t.Fatalf("主面板的 401 不该带 scope,得 %v", b)
+	}
+	// 「未登录」的 401 每次都明说是不是自签证书(这里走的是 http:false);登录页靠「带没带这一项」区分登录失败的 401
+	if b := call(s.auth(ok), nil); b["selfSigned"] != false {
+		t.Fatalf("主面板的 401 要带 selfSigned(布尔),得 %v", b)
 	}
 }
 

@@ -86,8 +86,15 @@ function markPicked() {
   document.querySelectorAll('.rt-cand').forEach(b => b.classList.toggle('on', b.dataset.id === cur.site));
 }
 
-// 扫描在跑:每 1.5 秒取一次进度,只重画扫描那一块(输入框里正打着的字不动)
+// 扫描在跑:每 1.5 秒取一次进度,只重画扫描那一块(输入框里正打着的字不动)。
+// 一个弹框只跑一个轮询:扫描中在三种类型之间来回切、又点一次扫描,都不另起一个(不然每切一次多一份请求)
+let pollingGen = 0;
 async function pollScan(gen) {
+  if (pollingGen === gen) return;
+  pollingGen = gen;
+  try { await pollLoop(gen); } finally { if (pollingGen === gen) pollingGen = 0; }
+}
+async function pollLoop(gen) {
   while (alive(gen) && cur && cur.st.scan && cur.st.scan.running) {
     await new Promise(r => setTimeout(r, 1500));
     if (!alive(gen)) return;

@@ -113,6 +113,9 @@ article.doc details { border: 1px solid var(--border); border-radius: var(--radi
 article.doc summary { cursor: pointer; font-weight: 600; }
 article.doc details p { margin: .6rem 0 .2rem; color: var(--muted); }
 article.doc .meta { color: var(--muted); font-size: .85rem; margin-bottom: 1.2rem; }
+/* 「快速上手」开头指向帮助站的那一行:文字链接后面跟一枚徽章(图由订阅站现画),和文字对齐 */
+article.doc .helpline { color: var(--muted); font-size: .95rem; }
+article.doc .helpline img { height: 20px; width: auto; vertical-align: -5px; margin-left: .2rem; }
 article.doc .note { background: var(--primary-soft); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .7rem .9rem; margin: 1rem 0; font-size: .95rem; }
 article.doc figure.shot { margin: 1.4rem 0; }
 article.doc figure.shot.fit, article.doc figure.shot.phone { margin-left: auto; margin-right: auto; }

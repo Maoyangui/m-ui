@@ -69,9 +69,11 @@ after(() => { globalThis.setTimeout = realSetTimeout; });
 
 // ---- 假后端:未登录时 status 回 401(代理面板带 scope) ----
 let unauthorized = {};
+let loginFail = { error: '用户名或密码错误' }; // 登录失败的 401:不带 scope、不带 selfSigned
 globalThis.fetch = async (url) => {
-  const status = /api\/status$/.test(url) ? 401 : 404;
-  const body = status === 401 ? unauthorized : { error: 'not found' };
+  const login = /api\/login$/.test(url);
+  const status = login || /api\/status$/.test(url) ? 401 : 404;
+  const body = login ? loginFail : status === 401 ? unauthorized : { error: 'not found' };
   return { status, ok: false, json: async () => body };
 };
 const flush = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -128,4 +130,23 @@ test('登录页的自签证书说明:服务端说了才出现;代理面板用不
   await openPanel('en', { error: '未登录', scope: 'reseller', selfSigned: true });
   assert.equal(els['login-tls'].hidden, false);
   assert.equal(els['login-tls-body'].textContent, 'login.tls.bodyRs', '代理改不了证书,不写去证书页');
+});
+
+// 全量审计查出来的:登录失败的 401 不带 selfSigned,以前页面把它当成「不是自签」,输错一次密码说明就没了
+test('登录页的自签证书说明:输错密码之后还在;「未登录」明说不是自签才收起', async () => {
+  await openPanel('zh', { error: '未登录', selfSigned: true });
+  assert.equal(els['login-tls'].hidden, false, '自签证书:出现');
+  const api = await import(pathToFileURL(path.join(dir, 'api.js')).href);
+  await assert.rejects(api.post('login', { username: 'admin', password: 'wrong' }), '登录失败应抛出');
+  await flush();
+  assert.equal(els['login-tls'].hidden, false, '输错密码(这个 401 没提证书的事):说明还在');
+  loginFail = { error: '两步验证码错误', totp: true };
+  await assert.rejects(api.post('login', { username: 'admin', password: 'admin' }));
+  await flush();
+  assert.equal(els['login-tls'].hidden, false, '验证码错:说明还在');
+  loginFail = { error: '用户名或密码错误' };
+  unauthorized = { error: '未登录', selfSigned: false };
+  await assert.rejects(api.get('status'));
+  await flush();
+  assert.equal(els['login-tls'].hidden, true, '服务端明说不是自签(换上了正式证书):收起');
 });

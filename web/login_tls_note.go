@@ -69,8 +69,7 @@ func (s *Server) unauthorizedBody(r *http.Request, reseller bool) map[string]int
 	if reseller {
 		out["scope"] = "reseller"
 	}
-	if s.loginSelfSigned(r, reseller) {
-		out["selfSigned"] = true
-	}
+	// 每次都带(true / false):登录失败的 401(密码错、验证码错)不带这一项,登录页据此分得清「不是自签」和「这次没说」
+	out["selfSigned"] = s.loginSelfSigned(r, reseller)
 	return out
 }

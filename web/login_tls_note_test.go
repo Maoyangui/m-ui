@@ -79,9 +79,9 @@ func TestLoginSelfSignedNote(t *testing.T) {
 	}
 	flag := func(out map[string]interface{}) bool { v, _ := out["selfSigned"].(bool); return v }
 
-	// 面板走 http:什么都不带(连 false 也不带,老前端看到的回应和以前一样)
-	if out := unauth(false, false, ""); len(out) != 1 {
-		t.Errorf("http 面板的 401 应只有 error,得 %v", out)
+	// 面板走 http:明说 selfSigned=false(登录失败的 401 不带这一项,登录页靠「带没带」分清是「不是自签」还是「这次没说」)
+	if out := unauth(false, false, ""); len(out) != 2 || out["selfSigned"] != false {
+		t.Errorf("http 面板的 401 应只有 error 和 selfSigned=false,得 %v", out)
 	}
 	// 面板用自签证书,浏览器直接连上来:带 selfSigned
 	set(map[string]string{"webCertFile": self, "webKeyFile": selfKey})

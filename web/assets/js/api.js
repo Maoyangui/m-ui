@@ -10,6 +10,8 @@ export class ApiError extends Error {
 
 let onUnauthorized = () => {};
 export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
+// 这个 401 是不是「会话没了」(鉴权那一层回的):error 是「未登录」,0.8.3 起还带 selfSigned(true / false)
+const sessionGone = d => !!d && (d.error === '未登录' || typeof d.selfSigned === 'boolean');
 
 // 普通接口 30 秒没回来就当失败(副机"测试"要等主机那边最多 25 秒,所以不能更短);
 // 更新、签证书、装 WARP 这类长活由调用方自己传更长的 timeout,传 0 表示不限。
@@ -60,7 +62,10 @@ export async function api(path, opts = {}) {
   }
   if (left) throw abortedError();
   // 401 的响应体也交给登录页:代理面板的带 scope: 'reseller',还没登录也认得出是哪个面板
-  if (res.status === 401) { onUnauthorized(data); const e = new ApiError(401, trErr(data.error || '未登录')); e.data = data; throw e; }
+  // 只有「没登录 / 会话没了」的 401 才回登录页:那是鉴权那一层回的(error 是「未登录」,并明说 selfSigned)。对话框里核对
+  // 当前密码、验证码不对(改密码、关两步验证、绑 / 删通行密钥),还有登录失败,也是 401 —— 那时人还登录着(或本来就在登录页),
+  // 只把错误交给调用方。以前一律回登录页:输错一次当前密码,对话框后面的面板就变成了登录页(实机走查时看到的)
+  if (res.status === 401) { if (sessionGone(data)) onUnauthorized(data); const e = new ApiError(401, trErr(data.error || '未登录')); e.data = data; throw e; }
   // 其它错误也把响应体挂在 e.data 上:换套餐的 409 带着 code、warnings 与 preview,界面要读
   if (!res.ok) { const e = new ApiError(res.status, trErr(data.error) || t('api.failed', { s: res.status })); e.data = data; throw e; }
   return data;

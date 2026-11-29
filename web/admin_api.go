@@ -108,6 +108,11 @@ func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
 		cur = c.Value
 	}
 	_, _, pkWhy := passkeyRP(r)
+	pkCert := ""
+	if pkWhy == "" && s.loginSelfSigned(r, false) {
+		// 域名对了,但浏览器看到的是这台的自签证书:浏览器不信任它时通行密钥用不了。只提示、不拦(证书被手动信任了的照样能用)
+		pkCert = "selfsigned"
+	}
 	var sessN int64
 	s.db.Model(&model.Session{}).Where("reseller = ? AND exp > ?", 0, time.Now().Unix()).Count(&sessN)
 	out := map[string]interface{}{
@@ -123,6 +128,8 @@ func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
 		// 通行密钥:已经绑的;这次访问下能不能用(不能时 passkeyWhy 是原因:http / ip)
 		"passkeys":   s.passkeyList(admin.Id),
 		"passkeyWhy": pkWhy,
+		// 面板现在用的是自签证书(passkeyWhy 为空时才给):卡片上提示先签正式证书
+		"passkeyCert": pkCert,
 	}
 	if pending != "" {
 		out["totpPending"] = map[string]string{"secret": pending, "url": s.totpURL(admin.Username, pending)}

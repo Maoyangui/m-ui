@@ -381,6 +381,10 @@ func (s *Server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		reject("没有这把通行密钥", nil)
 		return
 	}
+	if row.RPID != ch.rpID { // 绑在别的域名下的(面板换过域名):在这个地址用不了。下面的校验(rpIdHash)也会拦住,这里先把原因记明白
+		reject("这把通行密钥绑在别的域名下", nil)
+		return
+	}
 	var admin model.Admin
 	if err := s.db.First(&admin, row.AdminId).Error; err != nil {
 		reject("通行密钥对应的管理员不在了", nil)

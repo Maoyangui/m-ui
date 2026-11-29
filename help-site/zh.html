@@ -136,7 +136,7 @@
     <div class="pit"><b>常见坑</b><ul>
       <li>只打开 <code>https://服务器IP:2053/</code> 会是 404,这是故意的:不把面板路径告诉扫端口的人。地址要带上完整路径。</li>
       <li>打不开:先看云服务器的安全组 / 防火墙有没有放行 2053/tcp;再看是不是用 <code>http://</code> 开的 —— 0.8.3 起新装的面板默认就是 https(从旧版本升级上来的不变,原来是什么还是什么)。</li>
-      <li>想核对自签证书是不是自己这台的:SSH 执行 <code>m-ui</code>,顶上写着这张证书 SHA-256 指纹的开头,和浏览器里看到的对一下。有域名的话在 <b data-k="nav.cert">证书</b> 页签一张正式证书,就不再提示。</li>
+      <li>想核对自签证书是不是自己这台的:SSH 执行 <code>m-ui info</code>,最后几行写着这张证书 SHA-256 指纹的开头,和浏览器里看到的对一下。有域名的话在 <b data-k="nav.cert">证书</b> 页签一张正式证书,就不再提示。</li>
       <li>忘了地址或密码:SSH 登录服务器执行 <code>m-ui</code>:菜单顶上那一行就是面板地址,选「重置管理员密码」换密码。面板打不开又不知道卡在哪,执行 <code>m-ui doctor</code>(一键体检)。</li>
     </ul></div>
   </section>
@@ -1531,7 +1531,7 @@
   <section class="sec" id="sec-account">
     <h3>账号与两步验证</h3>
     <ul>
-      <li data-scope="admin">改密码、改用户名:<b data-k="nav.admin">管理员</b> 页的 <b data-k="adm.account">登录账号</b> 卡片点 <b data-k="adm.accountEdit">修改用户名 / 密码</b>。卡片上还写着 <b data-k="adm.lastLogin">上次登录</b> 的时间和来源 IP(这一次之前的那一次:不是自己登的就该改密码了)。</li>
+      <li data-scope="admin">改密码、改用户名:<b data-k="nav.admin">管理员</b> 页的 <b data-k="adm.account">登录账号</b> 卡片点 <b data-k="adm.accountEdit">修改用户名 / 密码</b>。卡片上还写着 <b data-k="adm.lastLogin">上次登录</b> 的时间和来源 IP(不算你现在这一次的最近一次登录:不是自己登的就该改密码了)。</li>
       <li data-scope="reseller">改密码:<b data-k="nav.account">账号</b> 页的 <b data-k="acct.password">登录密码</b> 卡片点 <b data-k="acct.passEdit">修改密码</b>。</li>
       <li><b data-k="adm.totp">两步验证(2FA)</b>:点 <b data-k="adm.totpStart">开启两步验证</b>,用认证器 App(Google Authenticator、Microsoft Authenticator、Authy、1Password 等)扫弹框里的二维码,填 App 上的 6 位码,点 <b data-k="adm.totpVerify">验证并开启</b>。开启后登录要密码 + 6 位码。弹框中途关掉也不要紧,卡片上点 <b data-k="adm.totpResume">继续</b> 接着扫同一个码。</li>
       <li data-scope="admin">手机丢了进不去:SSH 执行 <code>m-ui</code>,选「只关闭两步验证」;「重置管理员密码」也会一起关掉。</li>
@@ -1548,7 +1548,7 @@
       <li>不用了:在列表里点删除(要当前密码)。设备上存的那一份要到设备自己的密码管理里删。</li>
     </ul>
     <div class="pit"><b>常见坑</b><ul>
-      <li>只在「域名 + 正式证书」下能用,这是浏览器的规矩:用 IP 地址、http 或自签证书打开面板时按钮是灰的,卡片上写着原因。先给面板配上域名、在 <b data-k="nav.cert">证书</b> 页签正式证书。</li>
+      <li>只在「域名 + 正式证书」下能用,这是浏览器的规矩:用 IP 地址或 http 打开面板时按钮是灰的,卡片上写着原因;面板用的是自签证书时卡片上会提示,浏览器不信任它就绑不上。先给面板配上域名、在 <b data-k="nav.cert">证书</b> 页签正式证书。</li>
       <li>通行密钥是绑在域名上的:换了面板域名,原来绑的在新地址用不了(列表里会标出来),用密码登录后重新绑。</li>
       <li>设备丢了:用密码照常登录,把那一把删掉。</li>
     </ul></div>
@@ -1653,7 +1653,7 @@
     <h3>面板与服务器</h3>
     <dl class="qa">
       <dt>浏览器提示「不安全」「您的连接不是私密连接」,是不是面板有问题?</dt>
-      <dd>不是。没有域名时(安装时一路回车就是这样),面板用的是这台服务器自己签的证书;浏览器只认证书机构签发的证书,不认识签发者就会拦一下、地址栏一直标着「不安全」。连接照样是加密的,别人看不到你的密码,服务器上也没有多装任何东西。点「高级」→「继续前往」就能打开,登录框下面也有同样的说明。想核对连的确实是自己这台:SSH 执行 <code>m-ui</code>,顶上写着这张证书 SHA-256 指纹的开头,和浏览器里看到的对一下。想让提示消失:给面板准备一个域名,在 <b data-k="nav.cert">证书</b> 页 <b data-k="cert.add">添加证书</b> 签一张正式证书(见 <a href="#cert-add">添加证书</a>)。</dd>
+      <dd>不是。没有域名时(安装时一路回车就是这样),面板用的是这台服务器自己签的证书;浏览器只认证书机构签发的证书,不认识签发者就会拦一下、地址栏一直标着「不安全」。连接照样是加密的,别人看不到你的密码,服务器上也没有多装任何东西。点「高级」→「继续前往」就能打开,登录框下面也有同样的说明。想核对连的确实是自己这台:SSH 执行 <code>m-ui info</code>,最后几行写着这张证书 SHA-256 指纹的开头,和浏览器里看到的对一下。想让提示消失:给面板准备一个域名,在 <b data-k="nav.cert">证书</b> 页 <b data-k="cert.add">添加证书</b> 签一张正式证书(见 <a href="#cert-add">添加证书</a>)。</dd>
       <dt>打开 <code>IP:2053/</code> 是 404?</dt>
       <dd>故意的:根路径不跳转,免得把面板路径告诉扫端口的人。打开完整地址,比如 <code>https://IP:2053/app/</code>(从 0.8.2 或更早升级上来、面板还没配证书的是 <code>http://</code>)。忘了路径就 SSH 执行 <code>m-ui</code>:菜单顶上那一行就是完整的面板地址。</dd>
       <dt>面板打不开、节点连不上,不知道卡在哪?</dt>

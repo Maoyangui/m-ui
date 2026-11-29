@@ -25,11 +25,15 @@ const (
 )
 
 func clipUA(r *http.Request) string {
-	ua := strings.TrimSpace(r.UserAgent())
-	if len(ua) > maxUALen {
-		ua = ua[:maxUALen]
+	return clipText(strings.TrimSpace(r.UserAgent()), maxUALen)
+}
+
+// clipText 截到最多 n 个字节,不留半个字(这些值谁都能随便写,要原样进库、进页面)。
+func clipText(s string, n int) string {
+	if len(s) > n {
+		s = s[:n]
 	}
-	return ua
+	return strings.ToValidUTF8(s, "")
 }
 
 // newSessionFrom 建一个管理员会话,记下从哪登录的(r 为空 = 测试里直接建的,不记)。via:password / passkey。
@@ -40,7 +44,7 @@ func (s *Server) newSessionFrom(user string, r *http.Request, via string) string
 		maxAge = 7 * 24 * time.Hour
 	}
 	now := time.Now()
-	sess := session{user: user, exp: now.Add(maxAge), created: now.Unix(), seen: now.Unix(), via: via}
+	sess := session{user: user, exp: now.Add(maxAge), created: now.Unix(), seen: now.Unix(), seenSaved: now.Unix(), via: via}
 	if r != nil {
 		sess.ip, sess.ua = clientIP(r), clipUA(r)
 	}
@@ -57,8 +61,9 @@ func (s *Server) touchSession(token string) {
 		s.mu.Unlock()
 		return
 	}
-	stale := now-sess.seen >= int64(sessionSeenGap/time.Second)
-	if now != sess.seen {
+	// 距上次落库够久了才写库(拿内存里刚更新的时间比的话,一直在用的会话永远「不够久」,库里就一直是登录那一刻)
+	stale := now-sess.seenSaved >= int64(sessionSeenGap/time.Second)
+	if now != sess.seen || stale {
 		sess.seen = now
 		if stale {
 			sess.seenSaved = now
@@ -213,9 +218,7 @@ func (s *Server) noteLogin(r *http.Request, user string, ok bool, via, note stri
 	if s.db == nil {
 		return
 	}
-	if len(user) > 64 {
-		user = user[:64]
-	}
+	user = clipText(user, 64)
 	row := model.AdminLogin{At: time.Now().Unix(), User: user, IP: clientIP(r), UA: clipUA(r), OK: ok, Via: via, Note: note}
 	if err := s.db.Create(&row).Error; err != nil {
 		logger.Warning("记登录日志失败: ", err)
@@ -251,9 +254,10 @@ func (s *Server) handleAdminLogins(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{"logins": rows, "more": more, "total": total})
 }
 
-// prevLogin 「上次登录」:这一次登录之前的那一次成功登录(时间、来源)。卡片上要的是「上一次是谁、从哪登录的」,
-// 以前显示的 last_logins 一登录就被这一次覆盖了,看到的永远是自己。
-// 登录日志里找不到更早的(刚升级上来、或这确实是第一次):返回 nil,页面退回显示 last_logins 那一条。
+// prevLogin 「上次登录」:不算这个会话自己那一次的、最近一次成功登录(时间、来源)。卡片上要的是「除了我这一次,最近是谁、
+// 从哪登录的」:没人在我之后登录,就是我之前的那一次;我之后别处又登录过,就是最新的那一次(正是该让人看见的)。
+// 以前显示的 last_logins 一登录就被这一次覆盖了,多数时候看到的是自己。
+// 登录日志里没有别的登录(刚升级上来、或这确实是第一次):返回 nil,页面退回显示 last_logins 那一条。
 func (s *Server) prevLogin(user, curToken string) map[string]interface{} {
 	if s.db == nil {
 		return nil
@@ -266,12 +270,13 @@ func (s *Server) prevLogin(user, curToken string) map[string]interface{} {
 	}
 	var rows []model.AdminLogin
 	s.db.Where("ok = ? AND user = ?", true, user).Order("id desc").Limit(2).Find(&rows)
-	for _, row := range rows {
-		// 这一次登录自己的那条(记在建会话之后,时间不早于会话的创建时间):跳过
-		if created > 0 && row.At >= created {
-			continue
-		}
-		return map[string]interface{}{"at": row.At, "ip": row.IP, "via": row.Via}
+	// 最新的那条是这个会话自己的(记在建会话之后,时间不早于会话的创建时间,而且它后面没有别的登录):跳过它。
+	// 最新的两条都不早于这个会话 = 我之后别处又登录过:不跳,给最新的那条。
+	if created > 0 && len(rows) > 0 && rows[0].At >= created && !(len(rows) > 1 && rows[1].At >= created) {
+		rows = rows[1:]
 	}
-	return nil
+	if len(rows) == 0 {
+		return nil
+	}
+	return map[string]interface{}{"at": rows[0].At, "ip": rows[0].IP, "via": rows[0].Via}
 }

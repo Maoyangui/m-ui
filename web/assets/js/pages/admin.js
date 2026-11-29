@@ -108,6 +108,7 @@ function passkeyBlock() {
   }).join('');
   return `<div class="card-head sub"><h3>${t('adm.pk')}</h3>${badge(list.length ? t('adm.pk.count', { n: list.length }) : t('adm.pk.none'), list.length ? 'ok' : '')}</div>
     ${why ? `<p class="hint adm-pk-why">${esc(t('adm.pk.why.' + why))}</p>` : `<p class="hint xp">${esc(t('adm.pk.help'))}</p>`}
+    ${!why && info.passkeyCert ? `<p class="hint warn-text adm-pk-cert">${esc(t('adm.pk.cert'))}</p>` : ''}
     ${rows ? `<div class="adm-pk-list">${rows}</div>` : ''}
     <div class="card-acts"><button class="btn sm${list.length ? '' : ' primary'}" data-act="adm.pkAdd" ${why ? 'disabled' : ''}>${t('adm.pk.add')}</button></div>`;
 }
@@ -120,7 +121,8 @@ function addPasskey() {
       <div class="full">${field(t('adm.password'), `<input id="pk-pw" type="password" autocomplete="current-password">`)}</div>
     </div>`, async () => {
     let r;
-    try { r = await passkeyRegister(fv('pk-pw'), fv('pk-name').trim()); }
+    // 没起名字的:按界面语言给一个带时间的(服务端的兜底名字是中文的)
+    try { r = await passkeyRegister(fv('pk-pw'), fv('pk-name').trim() || t('adm.pk.defaultName', { t: shortTime(Math.floor(Date.now() / 1000)) })); }
     catch (e) {
       if (e && e.code === 'exists') throw new Error(t('adm.pk.exists'));
       if (passkeyCancelled(e)) throw new Error(t('adm.pk.cancelled'));
@@ -215,7 +217,8 @@ registerActions({
   'adm.editAccount': () => editAccount(),
   'adm.sessions': () => openSessions(),
   'adm.kick': async (id, btn) => {
-    if (!id && !await confirm(t('adm.sess.kickAllConfirm'), { danger: true })) return;
+    // 确认框和设备列表是同一个窗口:点了取消要回到设备列表,不能把人直接送回页面
+    if (!id && !await confirm(t('adm.sess.kickAllConfirm'), { danger: true })) { openSessions(); return; }
     if (btn) btn.disabled = true;
     try {
       const r = await post('admin/sessions/kick', id ? { id } : { all: true });

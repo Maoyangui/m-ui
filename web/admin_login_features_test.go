@@ -127,10 +127,11 @@ func TestSignedInDevicesAndLoginLog(t *testing.T) {
 	if prev == nil || prev["at"].(float64) >= second["createdAt"].(float64) {
 		t.Fatalf("B 的上次登录应是更早的 A 那一次: %v(B 登录于 %v)", prev, second["createdAt"])
 	}
-	// A 是第一次成功登录:没有「上次」
+	// A 之后 B 又登录了:A 看到的「上次登录」就是 B 那一次(不是自己的那一次,正是该让人看见的)
 	_, infoA, _ := lfDo(admin, lfReq("GET", pkHost, "/app/api/admin/info", "", a, uaA, true))
-	if infoA["prevLogin"] != nil {
-		t.Fatalf("第一次登录不该有上次登录: %v", infoA["prevLogin"])
+	prevA, _ := infoA["prevLogin"].(map[string]interface{})
+	if prevA == nil || prevA["at"].(float64) < second["createdAt"].(float64) {
+		t.Fatalf("A 之后 B 登录过:A 的上次登录应是 B 那一次: %v(B 登录于 %v)", infoA["prevLogin"], second["createdAt"])
 	}
 
 	// 不能踢自己;踢一个不存在的报错

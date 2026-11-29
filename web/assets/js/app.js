@@ -179,7 +179,9 @@ function focusLogin() {
 }
 // 401 时回到登录页。代理面板的 401 带 scope: 'reseller'(web/reseller_panel.go):还没登录、没有 status 时,
 // 登录页靠它认出这是代理面板,「帮助说明」打开代理视图
-setUnauthorizedHandler(d => { if (d && d.scope) panelScope = d.scope; if (d) loginSelfSigned = !!d.selfSigned; showLogin(); });
+// selfSigned 只在「未登录」的 401 里带(true / false);登录失败的 401(密码错、验证码错、通行密钥没过)不带,那时保持原样 ——
+// 不然输错一次密码,登录框下面的自签证书说明就没了
+setUnauthorizedHandler(d => { if (d && d.scope) panelScope = d.scope; if (d && typeof d.selfSigned === 'boolean') loginSelfSigned = d.selfSigned; showLogin(); });
 
 document.getElementById('login-form').addEventListener('submit', async ev => {
   ev.preventDefault();
