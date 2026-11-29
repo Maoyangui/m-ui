@@ -212,7 +212,7 @@ curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.
 bash install.sh --yes                                         # 全部默认:admin / admin、自签证书
 bash install.sh --yes --admin-user boss --admin-pass '密码' --domain panel.example.com --email me@example.com   # 账号、域名直接给,其余默认
 bash install.sh --self-signed                                 # 不问域名,直接自签
-bash install.sh --http                                        # 不要 HTTPS(面板走 http,和 0.8.2 以前一样)
+bash install.sh --http                                        # 不要 HTTPS(面板走 http,和 0.8.3 之前一样)
 ```
 
 也可以用环境变量 `MUI_ADMIN_USER`、`MUI_ADMIN_PASS`、`MUI_DOMAIN`、`MUI_EMAIL` 给(密码放环境变量里,不会出现在进程列表里)。
