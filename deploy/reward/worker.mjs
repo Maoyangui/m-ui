@@ -8,12 +8,13 @@
 //      条件消失 14 天后自动恢复。全程没有人工的步骤;每一次不计入 / 恢复 / 作废都记在公开账本里。
 //      判的是「面板」不是「地址」:谁都能把别人的地址绑到自己的面板上,要是按地址判,就能拿它去害人。
 //   4. 奖池:
-//      - 订单:只读订阅站的订单库,取「已发放而且还在」的订单(监听到账的 + 人工确认发放的,两条链都算),按 40% 计入;
+//      - 订单:只读订阅站的订单库,取「已发放而且还在」的订单(监听到账的 + 人工确认发放的,TRON / Solana / BSC 都算),按 40% 计入;
+//        邀请来的订单先扣掉这张单实际的邀请返佣(订阅站逐单记着,推广者的比例各不相同),剩下的再按 40% 计入(用户 2026-11-30 定)。
 //        监听到账后又取消(退款)的那一笔作废,留在账本上、不计入。
 //      - 捐赠:只认留名捐赠。先登记「留名 + 金额」,拿到一个带零头的确切金额,60 分钟内这个数转到奖池的 Solana 地址,
 //        就全额计入奖池并记上名字。没登记就直接转进来的、过了期限才到的,一律不计入 —— 这个地址上还有别的资金流动,
 //        只有对得上一笔登记的才能确定是给奖池的。到没到账由登记服务自己看链(订阅站只在有待付订单时才扫链)。
-//        订单的金额第 6 位小数一定不是 0(订阅站的规则),留名捐赠最多 3 位小数,两者永远不会相同。
+//        订单金额的最后一位小数一定不是 0(订阅站的规则:2026-11-29 起是第 4 位,之前是第 6 位),留名捐赠最多 3 位小数,两者永远不会相同。
 //
 // 对外的接口:
 //   POST /v1/report              面板上报
@@ -30,7 +31,8 @@
 // 免费套餐一次调用最多 50 个子请求,定时任务按预算干活(见 metered),干不完的留给下一轮。
 //
 // 绑定:DB = 自己的库(schema.sql);COMMERCE = 订阅站的订单库(只 SELECT —— 句柄在代码里套了一层只放行查询,见 readOnly;而且只读这几张表:payments、
-// 两张收款地址表、solana_amount_reservations);SALT = 给来源做哈希的盐;SOLANA_RPC = 自己的 Solana 节点(可选,可以写多个、逗号隔开,排在内置的公共节点前面)。
+// orders、order_payment_options、affiliate_referrals(只取返佣额和状态)、三张收款地址表、solana_amount_reservations);SALT = 给来源做哈希的盐;
+// SOLANA_RPC = 自己的 Solana 节点(可选,可以写多个、逗号隔开,排在内置的公共节点前面)。
 //
 // 做不到的事说在前面:面板是开源自建的,累计值由面板自己报,改过的程序想报多少报多少 —— 签名只证明「是同一台面板报的」。
 // 所以防的不是「数字造假」本身,而是让造假不划算。能保证的只有一条,但很硬:
@@ -93,7 +95,11 @@ export function b58len(s) { // base58 解出来有多少字节;不是 base58 返
 }
 export const validSolana = a => typeof a === 'string' && a.length >= 32 && a.length <= 44 && b58len(a) === 32;
 export const validTron = a => typeof a === 'string' && a.length === 34 && a[0] === 'T' && b58len(a) === 25;
-export const chainOf = a => validTron(a) ? 'tron' : validSolana(a) ? 'solana' : '';
+export const validBsc = a => typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a);
+export const chainOf = a => validTron(a) ? 'tron' : validSolana(a) ? 'solana' : validBsc(a) ? 'bsc' : '';
+// 账本 chains 那一栏只放这两条链:0.8.3 及以前的面板(reward.Ledger.check)在那一栏见到别的链,整份账本都不认。
+// 别的链(BSC)的收款地址放 otherChains;逐笔入账里照样列(老面板不查逐笔入账的链)。
+export const LEGACY_CHAINS = ['solana', 'tron'];
 export const canonical = r => `m-ui-reward-v1\n${r.pub}\n${r.address}\n${r.gb}\n${r.ts}`; // 和 reward.Canonical 一字不差
 const b64u = s => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -408,7 +414,7 @@ export async function judge(db, now, env) {
 // Cloudflare 免费套餐一次调用最多 50 个子请求(查库、访问外部都算)。定时任务按预算干活:
 // 每一步先看余量,干不完的留给下一轮;最后出账本和存状态的那几次一定留着。
 // 各处的进度(看到哪一笔交易、订单同步到哪、上次查余额是什么时候…)合成一份状态存在 kv 里,一轮只读一次、写一次。
-const BUDGET = 44, RESERVE = 9; // RESERVE:出账本 6 次 + 留名过期 1 次 + 存状态 1 次,留 1 次余量
+const BUDGET = 44, RESERVE = 9; // RESERVE:出账本 6 次(收款地址不在这里查,见 poolList)+ 留名过期 1 次 + 存状态 1 次,留 1 次余量
 function metered(env, limit = BUDGET) {
   const m = { used: 0, limit };
   const wrap = db => ({
@@ -427,24 +433,33 @@ const loadState = db => kvJSON(db, 'state', {});
 // ---- 奖池:订单(只读订单库)----
 // 计入的是订阅站里「已发放」而且现在还在的订单:
 //   - 监听到账的:付款记录是 credited(对上了订单、订阅站认了),它挂着的那张订单还在、已发放 → 按到账的金额记,带链上交易号。
-//     两条链都在 payments 这张表里;Solana 的 tx_id 前面带 'solana:'。
+//     三条链都在 payments 这张表里;Solana 的 tx_id 前面带 'solana:',BSC 的带 'bsc:'(记账时去掉)。
 //   - 人工确认发放的:订单已发放,却没有监听到账的付款(付款金额和订单对不上,管理员核对后补发的)→ 标 manual。
 //     订单从下单到发放这段时间里,打到它收款地址上、被订阅站标成「金额对不上」的付款恰好只有一笔 → 按那一笔实收的金额记,带它的交易号;
 //     找不出唯一的一笔 → 按订单的金额记,没有交易号。
 //   - 监听到账之后订单没了(退款后删掉了)→ 那一笔作废(void):账本上留着、标出来,不计入奖池。订单回来了(不会,但万一)自动恢复。
-// 订单号是订阅的使用凭证:这里只拿订单的状态、金额、收款地址、时间;订单的标识只出现在连接条件里,从不取出来,账本里自然也不会有。
-// 平时每一轮只看最近变动的付款;作废退款的、认人工确认的要对全表,每小时做一遍(读的是订阅站的库,省着读)。
+//   - 邀请来的订单:记下这张单的邀请返佣(订阅站 affiliate_referrals 里逐单存着,下单时按那个推广者当时的比例算好),
+//     计入奖池的是 (实收 − 返佣) × 40%。返佣最多扣到实收为止。
+//     返佣被后台作废了(作弊、自邀之类)→ 不扣,这一笔按全额计入;退款作废的返佣,订单本身已经不算了。
+//     订阅站的返佣状态是有人看的时候才往前走的(库里可能还写着 open),所以这里只认「作废了没有」。
+//     后台作废返佣不碰付款记录,平时那一轮看不到:每小时对全表的那一遍改过来。
+// 订单号是订阅的使用凭证:这里只拿订单的状态、金额、收款地址、时间和返佣额;订单的标识只出现在连接条件里,从不取出来,账本里自然也不会有。
+// 平时每一轮只看最近变动的付款;作废退款的、认人工确认的、跟上返佣变化的要对全表,每小时做一遍(读的是订阅站的库,省着读)。
 const ORDER_FULL_EVERY = 3600;
 const validOrder = "EXISTS (SELECT 1 FROM orders o WHERE o.order_hash = p.order_hash AND o.status = 'fulfilled')";
+// 这张订单要扣的邀请返佣(百万分之一;不是邀请来的、返佣作废了的是 0)。t = 带着 order_hash 的那张表的别名
+const commissionOf = t => `COALESCE((SELECT r.commission_micros FROM affiliate_referrals r WHERE r.order_hash = ${t}.order_hash AND r.state != 'void'), 0)`;
+const txOf = id => String(id || '').replace(/^(solana|bsc):/, ''); // 订阅站在 Solana / BSC 的交易号前面加了链名
 const manualKey = o => `manual:${Number(o.fulfilled_at) || 0}:${Number(o.amount_micros) || 0}`; // 没对上链上交易的人工确认:拿发放时间和金额当这一笔的编号(不含订单的任何标识)
 
 // matchManual 给人工确认发放的订单找它那一笔「金额对不上」的付款(review 是订阅站标成待核对的付款)。
+// 收款地址:订单的(TRON)和它在 Solana / BSC 上的(订阅站各处存的 BSC 地址是同一种写法,原样比)。
 // 一笔付款只配给一张订单;候选不止一笔、或者一笔都没有的,不硬配(p = null)。
 export function matchManual(orders, review) {
   const used = new Set(), out = [];
   for (const o of orders) {
     const lo = Number(o.created_at) - 120_000, hi = Number(o.fulfilled_at) + 120_000, amt = Number(o.amount_micros);
-    const c = review.filter(p => !used.has(p.tx_id) && (p.address === o.address || (o.sol_address && p.address === o.sol_address))
+    const c = review.filter(p => !used.has(p.tx_id) && [o.address, o.sol_address, o.bsc_address].some(a => a && p.address === a)
       && Number(p.block_timestamp) >= lo && Number(p.block_timestamp) <= hi && Number(p.amount_micros) >= amt * 0.8 && Number(p.amount_micros) <= amt * 1.2);
     if (c.length === 1) used.add(c[0].tx_id);
     out.push({ o, p: c.length === 1 ? c[0] : null });
@@ -457,38 +472,44 @@ export async function syncOrders(env, st, now) {
   const full = now - Number(st.ordFull || 0) >= ORDER_FULL_EVERY;
   const since = full ? 0 : Number(st.ordCur || 0);
   const rows = await all(commerce(env), `SELECT p.tx_id, p.address, p.amount_micros, p.block_timestamp,
-    CASE WHEN json_valid(p.event_json) THEN json_extract(p.event_json, '$.from') END AS payer, COALESCE(p.checked_at, p.created_at) AS at
+    CASE WHEN json_valid(p.event_json) THEN json_extract(p.event_json, '$.from') END AS payer, COALESCE(p.checked_at, p.created_at) AS at,
+    ${commissionOf('p')} AS commission
     FROM payments p WHERE p.status = 'credited' AND COALESCE(p.checked_at, p.created_at) >= ? AND ${validOrder}`, Math.max(0, since - 3600_000));
   const stmts = [], valid = new Set();
   let top = since;
-  // 记一笔订单入账;已经有的(当成捐赠记过、作废过、标记不一样)改回来,没变的不动
-  const put = (tx, chain, address, ts, from, m, note) => {
+  // 记一笔订单入账;已经有的(当成捐赠记过、作废过、标记 / 金额 / 返佣不一样)改回来,没变的不动。
+  // fee = 这张单的邀请返佣:不是正整数的按没有;最多扣到实收为止
+  const put = (tx, chain, address, ts, from, m, note, fee) => {
     valid.add(tx);
-    stmts.push(q(db, `INSERT INTO deposits(tx, chain, address, ts, from_addr, micros, kind, name, seen_at, void, note) VALUES(?,?,?,?,?,?,'order','',?,0,?)
-      ON CONFLICT(tx) DO UPDATE SET kind = 'order', name = '', void = 0, note = excluded.note, micros = excluded.micros
-      WHERE deposits.kind != 'order' OR deposits.void != 0 OR deposits.note != excluded.note OR deposits.micros != excluded.micros`, tx, chain, address, ts, from, m, now, note));
+    const f = Number(fee), c = Number.isSafeInteger(f) && f > 0 ? Math.min(f, m) : 0;
+    stmts.push(q(db, `INSERT INTO deposits(tx, chain, address, ts, from_addr, micros, kind, name, seen_at, void, note, commission) VALUES(?,?,?,?,?,?,'order','',?,0,?,?)
+      ON CONFLICT(tx) DO UPDATE SET kind = 'order', name = '', void = 0, note = excluded.note, micros = excluded.micros, commission = excluded.commission
+      WHERE deposits.kind != 'order' OR deposits.void != 0 OR deposits.note != excluded.note OR deposits.micros != excluded.micros OR deposits.commission != excluded.commission`,
+      tx, chain, address, ts, from, m, now, note, c));
   };
-  const payer = p => (typeof p.payer === 'string' && chainOf(p.payer) ? p.payer : ''); // 读不出付款方就空着
+  const payer = p => (typeof p.payer === 'string' && chainOf(p.payer) ? p.payer : ''); // 读不出付款方就空着(BSC 的付款记录里没记付款方)
   for (const p of rows) {
     top = Math.max(top, Number(p.at) || 0);
-    const tx = String(p.tx_id || '').replace(/^solana:/, ''), chain = chainOf(p.address), m = Number(p.amount_micros), ts = sec(p.block_timestamp);
+    const tx = txOf(p.tx_id), chain = chainOf(p.address), m = Number(p.amount_micros), ts = sec(p.block_timestamp);
     if (!tx || tx.length > 128 || !chain || !Number.isSafeInteger(m) || m <= 0 || !ts) continue;
-    put(tx, chain, p.address, ts, payer(p), m, '');
+    put(tx, chain, p.address, ts, payer(p), m, '', p.commission);
   }
   if (full) {
     const manual = await all(commerce(env), `SELECT o.amount_micros, o.address, o.created_at, o.fulfilled_at,
-      (SELECT x.address FROM order_payment_options x WHERE x.order_hash = o.order_hash AND x.network = 'SOLANA') AS sol_address
+      (SELECT x.address FROM order_payment_options x WHERE x.order_hash = o.order_hash AND x.network = 'SOLANA') AS sol_address,
+      (SELECT x.address FROM order_payment_options x WHERE x.order_hash = o.order_hash AND x.network = 'BSC') AS bsc_address,
+      ${commissionOf('o')} AS commission
       FROM orders o WHERE o.status = 'fulfilled' AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_hash = o.order_hash AND p.status = 'credited')
       ORDER BY o.fulfilled_at, o.created_at`);
     const review = manual.length ? await all(commerce(env), `SELECT p.tx_id, p.address, p.amount_micros, p.block_timestamp,
       CASE WHEN json_valid(p.event_json) THEN json_extract(p.event_json, '$.from') END AS payer FROM payments p WHERE p.status = 'review'`) : [];
     for (const { o, p } of matchManual(manual, review)) {
       if (p) {
-        const tx = String(p.tx_id || '').replace(/^solana:/, ''), chain = chainOf(p.address), m = Number(p.amount_micros), ts = sec(p.block_timestamp);
-        if (tx && tx.length <= 128 && chain && Number.isSafeInteger(m) && m > 0 && ts) { put(tx, chain, p.address, ts, payer(p), m, 'manual'); continue; }
+        const tx = txOf(p.tx_id), chain = chainOf(p.address), m = Number(p.amount_micros), ts = sec(p.block_timestamp);
+        if (tx && tx.length <= 128 && chain && Number.isSafeInteger(m) && m > 0 && ts) { put(tx, chain, p.address, ts, payer(p), m, 'manual', o.commission); continue; }
       }
       const chain = chainOf(o.address), m = Number(o.amount_micros), ts = sec(o.fulfilled_at);
-      if (chain && Number.isSafeInteger(m) && m > 0 && ts) put(manualKey(o), chain, o.address, ts, '-', m, 'manual');
+      if (chain && Number.isSafeInteger(m) && m > 0 && ts) put(manualKey(o), chain, o.address, ts, '-', m, 'manual', o.commission);
     }
     // 账本上记着、这一遍却不在「已发放且还在」里的订单入账:作废(留着,不计入)
     for (const d of await all(db, "SELECT tx FROM deposits WHERE kind = 'order' AND void = 0")) if (!valid.has(d.tx)) stmts.push(q(db, 'UPDATE deposits SET void = 1 WHERE tx = ?', d.tx));
@@ -594,16 +615,19 @@ async function rpcBatch(env, st, now, method, paramsList) {
   return out;
 }
 
-// 订阅站现在启用着的收款地址(两条链);另外,账上有过入账的老地址也列出来。
+// 订阅站现在启用着的收款地址(三条链);另外,账上有过入账的老地址也列出来。
+// 「启用着」看的是每个地址自己的开关:订阅站的 BSC 总开关(和加密设置里的 Solana 总开关一样)不看 —— 总开关关着时这些地址照样列着,不影响任何金额。
 export async function poolAddresses(env) {
   const out = [], seen = new Set();
   const add = (address, chain) => { if (address && !seen.has(address) && chainOf(address) === chain) { seen.add(address); out.push({ chain, address }); } };
   for (const r of await all(commerce(env), 'SELECT address FROM solana_payment_addresses WHERE enabled = 1 ORDER BY position, address')) add(r.address, 'solana');
   for (const r of await all(commerce(env), 'SELECT address FROM payment_addresses WHERE enabled = 1 ORDER BY position, address')) add(r.address, 'tron');
+  for (const r of await all(commerce(env), 'SELECT address FROM bsc_payment_addresses WHERE enabled = 1 ORDER BY position, address')) add(r.address, 'bsc');
   for (const r of await all(env.DB, 'SELECT DISTINCT address, chain FROM deposits ORDER BY chain, address')) add(r.address, r.chain);
   return out;
 }
-// 定时任务里用的:十分钟查一次,其余时候用记着的
+// 定时任务里用的:十分钟查一次,其余时候用记着的(st.pool,随状态存着;出账本用它,留名捐赠给地址时现查)。
+// 它是定时任务里单独的一步、按预算来:出账本那几次(RESERVE)里就不用再查这几张表。
 async function poolList(env, st, now) {
   if (!st.pool || now - st.pool.at >= 600) st.pool = { at: now, list: await poolAddresses(env) };
   return st.pool.list;
@@ -814,7 +838,7 @@ export async function fillPayers(env, st, now, limit = 2) {
 
 // ---- 留名捐赠 ----
 // 只有它计入奖池(没登记就转进来的不算)。要转的确切金额 = 填的数 + 一点零头(0.001–0.099,第三位小数不为 0):靠它认出是哪一笔,同一时间填了一样数的两个人也分得开。
-// 它最多 3 位小数,而订单金额的第 6 位小数一定不是 0,所以不会和任何订单的金额相同(另外还对一遍订单占用的金额,以防万一)。
+// 它最多 3 位小数,而订单金额的最后一位小数一定不是 0(2026-11-29 起是第 4 位,之前是第 6 位),所以不会和任何订单的金额相同(另外还对一遍订单占用的金额,以防万一)。
 export async function handleDonate(env, body, ip, now) {
   const db = env.DB;
   const c = cleanName(body && body.name);
@@ -827,7 +851,7 @@ export async function handleDonate(env, body, ip, now) {
     if (mine && mine.n >= CFG.intentsPerIpHour) return fail(429, '提交得太勤了,过一会儿再试', 'busy');
   }
   const st = await loadState(db);
-  const sol = ((st.pool && st.pool.list) || await poolAddresses(env)).find(a => a.chain === 'solana');
+  const sol = (await poolAddresses(env)).find(a => a.chain === 'solana'); // 现查,不用定时任务记着的那份:地址刚换过也不会把人指到旧地址上
   if (!sol) return fail(503, '现在没有可用的奖池地址,请稍后再试', 'no_pool');
   // 还占着的金额:期限(含余量)还没过完的留名
   const taken = new Set((await all(db, "SELECT exact FROM intents WHERE address = ? AND status IN ('pending', 'expired', 'cancelled') AND expires_at + ? > ? AND exact > ? AND exact < ?",
@@ -888,11 +912,13 @@ export async function quickScan(rawEnv, now, gap = CFG.quickGapLater) {
 export async function buildExport(env, now, st) {
   const db = env.DB;
   if (!st) st = await loadState(db);
-  // 作废的(void:监听到账后订单又取消了)留在逐笔里给人看,不进任何合计
-  const sums = { order: { n: 0, m: 0 }, donation: { n: 0, m: 0 } };
-  for (const r of await all(db, 'SELECT kind, COUNT(*) AS n, COALESCE(SUM(micros), 0) AS m FROM deposits WHERE void = 0 GROUP BY kind')) if (sums[r.kind]) sums[r.kind] = { n: r.n, m: r.m };
+  // 作废的(void:监听到账后订单又取消了)留在逐笔里给人看,不进任何合计。
+  // c = 邀请订单扣掉的返佣合计,cn = 扣了返佣的笔数(捐赠没有返佣,两个都是 0)
+  const sums = { order: { n: 0, m: 0, c: 0, cn: 0 }, donation: { n: 0, m: 0, c: 0, cn: 0 } };
+  for (const r of await all(db, `SELECT kind, COUNT(*) AS n, COALESCE(SUM(micros), 0) AS m, COALESCE(SUM(commission), 0) AS c, COUNT(CASE WHEN commission > 0 THEN 1 END) AS cn
+    FROM deposits WHERE void = 0 GROUP BY kind`)) if (sums[r.kind]) sums[r.kind] = { n: r.n, m: r.m, c: r.c, cn: r.cn };
   const got = new Map((await all(db, 'SELECT address, SUM(micros) AS m FROM deposits WHERE void = 0 GROUP BY address')).map(r => [r.address, r.m]));
-  const share = Math.round(sums.order.m * CFG.orderRate);
+  const share = Math.round((sums.order.m - sums.order.c) * CFG.orderRate); // 订单计入奖池的部分:扣掉邀请返佣之后的 40%
   // 积分榜:有积分的,和名下的面板现在全都被剔除着的(写明原因)。还没挣到积分的地址不列(面板自己知道自己的情况)。
   // 「全都被剔除」才标出来:名下混进一台别人冒绑的作弊面板,不会让这个地址看起来像被判了(他自己的面板还在算)。
   // 被标出来的地址,剔除期间不参加分配:积分留着(恢复后照旧),但不算进合计。
@@ -907,18 +933,24 @@ export async function buildExport(env, now, st) {
   const live = board.filter(b => !b.excluded && b.points > 0);
   const addrs = (st.pool && st.pool.list) || await poolAddresses(env);
   const sol = addrs.find(a => a.chain === 'solana');
-  const deps = await all(db, 'SELECT tx, chain, address, ts, from_addr, micros, kind, name, void, note FROM deposits ORDER BY ts DESC, tx LIMIT 5000');
+  const deps = await all(db, 'SELECT tx, chain, address, ts, from_addr, micros, kind, name, void, note, commission FROM deposits ORDER BY ts DESC, tx LIMIT 5000');
   const events = await all(db, 'SELECT ts, address, panel, kind, rule, reason FROM events ORDER BY id DESC LIMIT 500');
+  const chainRow = a => ({ chain: a.chain, address: a.address, received: usd(got.get(a.address) || 0) }); // received = 计入奖池的那些入账的合计(订单按全额记)
   const ledger = {
     v: 1, updatedAt: now, payoutAt: CFG.payoutAt, orderRate: CFG.orderRate,
+    // orderShare = (orderAmount − commissionAmount) × orderRate:邀请订单先扣掉它的返佣
     pool: {
-      total: usd(share + sums.donation.m), orderCount: sums.order.n, orderAmount: usd(sums.order.m), orderShare: usd(share),
+      total: usd(share + sums.donation.m), orderCount: sums.order.n, orderAmount: usd(sums.order.m),
+      commissionCount: sums.order.cn, commissionAmount: usd(sums.order.c), orderShare: usd(share),
       donateCount: sums.donation.n, donateAmount: usd(sums.donation.m), points: live.reduce((s, b) => s + b.points, 0), addresses: live.length,
     },
-    chains: addrs.map(a => ({ chain: a.chain, address: a.address, received: usd(got.get(a.address) || 0) })), // received = 计入奖池的那些入账的合计(订单按全额记)
+    chains: addrs.filter(a => LEGACY_CHAINS.includes(a.chain)).map(chainRow),
+    otherChains: addrs.filter(a => !LEGACY_CHAINS.includes(a.chain)).map(chainRow), // BSC 的收款地址(老面板在 chains 里见到它会整份账本不认)
     donate: { chain: 'solana', address: sol ? sol.address : '', min: CFG.donateMin / 1e6, max: CFG.donateMax / 1e6 },
-    // tx:链上交易号;人工确认、又没对上链上那一笔的订单没有交易号(空)。note = 'manual' 人工确认发放的订单;void = true 作废、不计入
-    deposits: deps.map(d => ({ ts: d.ts, kind: d.kind, chain: d.chain, address: d.address, amount: d.micros / 1e6, from: d.from_addr === '-' ? '' : d.from_addr,
+    // tx:链上交易号;人工确认、又没对上链上那一笔的订单没有交易号(空)。note = 'manual' 人工确认发放的订单;void = true 作废、不计入;
+    // commission:邀请来的订单扣掉的返佣(只有大于 0 才带),这一笔计入奖池的是 (amount − commission) × orderRate
+    deposits: deps.map(d => ({ ts: d.ts, kind: d.kind, chain: d.chain, address: d.address, amount: d.micros / 1e6, ...(d.commission > 0 ? { commission: d.commission / 1e6 } : {}),
+      from: d.from_addr === '-' ? '' : d.from_addr,
       tx: d.tx.startsWith('manual:') ? '' : d.tx, ...(d.name ? { name: d.name } : {}), ...(d.note ? { note: d.note } : {}), ...(d.void ? { void: true } : {}) })),
     board, events,
   };
@@ -940,6 +972,7 @@ export async function tick(rawEnv, now) {
   await step('orders', 6, () => syncOrders(env, st, now));
   await step('judge', 6, () => judge(db, now, env));
   await step('credit', 2, () => creditPoints(db, now));
+  await step('pool', 4, () => poolList(env, st, now)); // 收款地址:十分钟查一次,出账本时用记着的
   if (due('payAt', 600)) await step('payers', 3, () => fillPayers(env, st, now));
   if (due('gcAt', 86400)) await step('gc', 3, async () => {
     await run(db, 'DELETE FROM samples WHERE day < ?', dayOf(now) - CFG.sampleKeep);

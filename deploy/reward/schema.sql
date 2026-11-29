@@ -58,7 +58,9 @@ CREATE TABLE IF NOT EXISTS events (
 -- 入账(只加不删):order = 订阅站里已发放的订单(从订单库读);donation = 链上看到的、对上了留名的转入。
 -- tx 是链上的交易号,谁都能拿去查;人工确认发放、又没对上链上那一笔的订单没有交易号,编号是 'manual:发放时间:金额'。
 -- void = 1 作废(监听到账后订单又取消了):留着给人看,不进合计。note = 'manual' 人工确认发放的订单。
+-- commission = 邀请来的订单扣掉的返佣(百万分之一;没有邀请的是 0):这一笔计入奖池的是 (micros − commission) × 40%。
 -- 老库升级:ALTER TABLE deposits ADD COLUMN void INTEGER NOT NULL DEFAULT 0; ALTER TABLE deposits ADD COLUMN note TEXT NOT NULL DEFAULT '';
+--   (2026-11-30)ALTER TABLE deposits ADD COLUMN commission INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS deposits (
   tx TEXT PRIMARY KEY,
   chain TEXT NOT NULL,
@@ -70,7 +72,8 @@ CREATE TABLE IF NOT EXISTS deposits (
   name TEXT NOT NULL DEFAULT '',
   seen_at INTEGER NOT NULL,
   void INTEGER NOT NULL DEFAULT 0,
-  note TEXT NOT NULL DEFAULT ''
+  note TEXT NOT NULL DEFAULT '',
+  commission INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS deposits_ts ON deposits(ts);
 CREATE INDEX IF NOT EXISTS deposits_kind ON deposits(kind);

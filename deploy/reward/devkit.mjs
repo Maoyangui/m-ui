@@ -36,6 +36,11 @@ CREATE TABLE IF NOT EXISTS order_payment_options (order_hash TEXT NOT NULL, netw
 CREATE TABLE IF NOT EXISTS payment_addresses (address TEXT PRIMARY KEY, enabled INTEGER NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS solana_payment_addresses (address TEXT PRIMARY KEY, enabled INTEGER NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS solana_amount_reservations (address TEXT NOT NULL, amount_micros INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(address, amount_micros));
+CREATE TABLE IF NOT EXISTS bsc_payment_addresses (address TEXT PRIMARY KEY, enabled INTEGER NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS affiliate_referrals (
+ order_hash TEXT PRIMARY KEY, affiliate_id INTEGER NOT NULL, plan_id TEXT NOT NULL, base_micros INTEGER NOT NULL, rate_bps INTEGER NOT NULL,
+ commission_micros INTEGER NOT NULL, hold_days INTEGER NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'open', void_reason TEXT
+);
 `;
 
 // ---- base58 ----

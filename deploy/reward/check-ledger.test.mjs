@@ -42,7 +42,7 @@ test('写坏的、自相矛盾的:说出哪里不对', () => {
     [l => { delete l.deposits[1].name; }, /捐赠却没有留名/],
     [l => { l.deposits[0].name = 'x'.repeat(30); }, /写得不对/],
     [l => { l.pool.total = 99; }, /奖池 99 ≠/],
-    [l => { l.pool.orderShare = 20; l.pool.total = 31; }, /≠ 订单合计/],
+    [l => { l.pool.orderShare = 20; l.pool.total = 31; }, /≠ \(订单合计/],
     [l => { l.pool.orderCount = 3; }, /笔数对不上/],
     [l => { l.deposits[1].amount = 40; }, /金额对不上/],
     [l => { l.board[0].points = 9; }, /积分对不上/],
@@ -162,4 +162,99 @@ test('只增不减的例外:订单取消后那一笔标成作废,合计正好少
   assert.deepEqual(checkGrowth(m1, m2), []);
   m2.deposits = m2.deposits.filter(d => d.note !== 'manual');
   assert.ok(checkGrowth(m1, m2).some(p => /丢了 1 笔,比如 manual:/.test(p)));
+});
+
+// ---- 邀请订单扣返佣(用户 2026-11-30)、BSC 的入账 ----
+const BSC = '0xa3DBd8AB15707CABe18A408b2A02946aB102fB94';
+// 19.990013 的那笔是邀请来的,返佣 3.998(20%):订单计入 (29.98 − 4) × 40% = 10.39
+const withFees = () => edit(l => {
+  l.deposits[2].commission = 3.998;
+  Object.assign(l.pool, { commissionCount: 1, commissionAmount: 4, orderShare: 10.39, total: 21.39 });
+});
+// 再加一笔 BSC 的邀请订单 18.003621,返佣 3.6:订单计入 (47.98 − 7.6) × 40% = 16.15
+const withBsc = () => {
+  const l = withFees();
+  l.otherChains = [{ chain: 'bsc', address: BSC, received: 18 }];
+  l.deposits.push({ ts: NOW - 450, kind: 'order', chain: 'bsc', address: BSC, amount: 18.003621, commission: 3.6, from: '', tx: '0x' + 'ab'.repeat(32) });
+  Object.assign(l.pool, { orderCount: 3, orderAmount: 47.98, commissionCount: 2, commissionAmount: 7.6, orderShare: 16.15, total: 27.15 });
+  return l;
+};
+
+test('邀请订单:订单计入的是扣掉返佣之后的 40%;返佣只有订单有、不超过那一笔;合计和逐笔要对得上', () => {
+  assert.deepEqual(checkLedger(withFees(), NOW), []);
+  assert.deepEqual(checkLedger(withBsc(), NOW), []);
+  const cases = [
+    [l => { l.pool.orderShare = 11.99; l.pool.total = 22.99; }, /≠ \(订单合计 29\.98 − 邀请返佣 4\)/], // 忘了扣返佣
+    [l => { l.deposits[0].commission = 1; }, /返佣不对/],                                             // 捐赠没有返佣
+    [l => { l.deposits[2].commission = 20; }, /返佣不对/],                                            // 比这一笔还多
+    [l => { l.deposits[2].commission = 0; }, /返佣不对/],                                             // 有这一项就得大于 0
+    [l => { l.deposits[2].commission = '3.998'; }, /返佣不对/],
+    [l => { l.pool.commissionCount = 2; }, /返佣对不上/],
+    [l => { l.pool.commissionAmount = 5; l.pool.orderShare = 9.99; l.pool.total = 20.99; }, /返佣对不上/],
+    [l => { l.pool.commissionAmount = 40; l.pool.orderShare = 0; l.pool.total = 11; }, /比订单合计 29\.98(.*)还多/],
+    [l => { l.pool.commissionAmount = -1; }, /commissionAmount 不对/],
+  ];
+  for (const [fn, why] of cases) {
+    const l = withFees(); fn(l);
+    const problems = checkLedger(l, NOW);
+    assert.ok(problems.some(p => why.test(p)), `${fn} → ${JSON.stringify(problems)}`);
+  }
+  // 作废的那一笔带着返佣(它计入的时候扣过):不进合计,也不进返佣合计
+  const refunded = withFees();
+  refunded.deposits[2].void = true;
+  Object.assign(refunded.pool, { orderCount: 1, orderAmount: 9.99, commissionCount: 0, commissionAmount: 0, orderShare: 4, total: 15 });
+  assert.deepEqual(checkLedger(refunded, NOW), []);
+  // 之前的账本没有返佣这两项:按 0 算,照样通过
+  assert.deepEqual(checkLedger(good(), NOW), []);
+});
+
+test('BSC:逐笔入账认它;chains 那一栏只许 TRON / Solana(0.8.3 及以前的面板见到别的链整份不认),BSC 的收款地址在 otherChains', () => {
+  const cases = [
+    [l => { l.chains.push({ chain: 'bsc', address: BSC, received: 18 }); l.otherChains = []; }, /收款地址不对: bsc/],
+    [l => { l.otherChains[0].chain = 'tron'; }, /收款地址不对: tron/],
+    [l => { l.otherChains[0].address = BSC.slice(0, 41); }, /收款地址不对: bsc/],
+    [l => { l.otherChains.push({ chain: 'bsc', address: BSC, received: 0 }); }, /收款地址有重复/],
+    [l => { l.otherChains = { bsc: BSC }; }, /otherChains 不对/],
+    [l => { l.deposits[4].chain = 'eth'; }, /链或收款地址不对/],
+    [l => { l.deposits[4].address = SOL; }, /链或收款地址不对/],
+    [l => { l.deposits[3].chain = 'bsc'; }, /链或收款地址不对/],
+  ];
+  for (const [fn, why] of cases) {
+    const l = withBsc(); fn(l);
+    const problems = checkLedger(l, NOW);
+    assert.ok(problems.some(p => why.test(p)), `${fn} → ${JSON.stringify(problems)}`);
+  }
+});
+
+test('只增不减:已经在账上的订单,返佣只能变少(后台作废了返佣)不能变多;邀请订单退款时合计少掉的是它扣完返佣计入的那部分', () => {
+  // 从没有返佣这一项的老账本,到第一份带返佣的:返佣都在新的入账上,没问题
+  const prev = good();
+  const next = edit(l => {
+    l.deposits.unshift({ ts: NOW - 50, kind: 'order', chain: 'tron', address: TRON, amount: 18.004446, commission: 3.6, from: TRON, tx: 'c'.repeat(64) });
+    Object.assign(l.pool, { orderCount: 3, orderAmount: 47.99, commissionCount: 1, commissionAmount: 3.6, orderShare: 17.76, total: 28.76 });
+  });
+  assert.deepEqual(checkLedger(next, NOW), []);
+  assert.deepEqual(checkGrowth(prev, next), []);
+  // 已经带着返佣这一项的账本(功能上线之后的)里,计入着的那笔 19.99 突然被扣了返佣:奖池悄悄少了,不让提交
+  const prevNew = edit(l => { l.pool.commissionCount = 0; l.pool.commissionAmount = 0; });
+  const sneaky = withFees();
+  assert.ok(checkGrowth(prevNew, sneaky).some(p => /sig1 的返佣变多了:0 → 3\.998/.test(p)), JSON.stringify(checkGrowth(prevNew, sneaky)));
+  assert.ok(checkGrowth(prevNew, sneaky).some(p => /total 比分支上的少了/.test(p)));
+  assert.equal(verdict(sneaky, prevNew, NOW).code, 1);
+  // 过渡:上一份是功能上线前出的(合计里没有 commissionAmount),老订单这一次补扣返佣能过,合计少的正好是 3.998 × 40%;
+  // 少得比这还多不行;补扣过之后(上一份带着 commissionAmount)再变多照旧拦(上面那条)
+  assert.deepEqual(checkGrowth(prev, sneaky), []);
+  assert.equal(verdict(sneaky, prev, NOW).code, 0);
+  const sneakyMore = edit(l => { l.deposits[2].commission = 3.998; Object.assign(l.pool, { commissionCount: 1, commissionAmount: 4, orderShare: 10.39, total: 20.39, donateAmount: 10 }); });
+  assert.ok(checkGrowth(prev, sneakyMore).some(p => /total 比分支上的少了.*老订单补扣返佣 3\.998/.test(p)), JSON.stringify(checkGrowth(prev, sneakyMore)));
+  // 后台作废了那笔返佣:这一笔改按全额计入,奖池变多,没问题
+  assert.deepEqual(checkGrowth(withFees(), good()), []);
+  // 那笔邀请订单退款了:少掉的是 (19.990013 − 3.998) × 40% = 6.40
+  const before = withFees();
+  const refunded = edit(l => { l.deposits[2].commission = 3.998; l.deposits[2].void = true; Object.assign(l.pool, { orderCount: 1, orderAmount: 9.99, commissionCount: 0, commissionAmount: 0, orderShare: 4, total: 15 }); });
+  assert.deepEqual(checkLedger(refunded, NOW), []);
+  assert.deepEqual(checkGrowth(before, refunded), []);
+  // 少得比那部分多(按没扣返佣的全额 8 少):不让提交
+  const tooMuch = edit(l => { l.deposits[2].commission = 3.998; l.deposits[2].void = true; Object.assign(l.pool, { orderCount: 1, orderAmount: 9.99, commissionCount: 0, commissionAmount: 0, orderShare: 4, total: 13.39, donateAmount: 9.39 }); });
+  assert.ok(checkGrowth(before, tooMuch).some(p => /total 比分支上的少了/.test(p)), JSON.stringify(checkGrowth(before, tooMuch)));
 });

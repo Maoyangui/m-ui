@@ -71,6 +71,12 @@ function setup(t) {
     },
     solAddr(position = 0) { const a = sol(); commerce.prepare('INSERT INTO solana_payment_addresses VALUES(?,1,?,0,0)').run(a, position); chain.open(a); return a; },
     tronAddr(position = 0) { const a = tron(); commerce.prepare('INSERT INTO payment_addresses VALUES(?,1,?,0,0)').run(a, position); return a; },
+    // BSC 的收款地址:订阅站存的是 EIP-55 校验写法(大小写混着),这里随手造一个大小写混着的
+    bscAddr(position = 0) { const a = '0x' + [...Buffer.from(bytesOf(20, 0xb5 + position)).toString('hex')].map((c, i) => (i % 3 ? c : c.toUpperCase())).join(''); commerce.prepare('INSERT INTO bsc_payment_addresses VALUES(?,1,?,0,0)').run(a, position); return a; },
+    // 订阅站给这张订单记的邀请返佣(下单时按推广者当时的比例算好);state:open / pending / credited / void
+    referral(hash, commission, { state = 'pending', reason = null, rate = 2000, base = Math.round(commission * 10000 / rate) } = {}) {
+      commerce.prepare('INSERT INTO affiliate_referrals VALUES(?,?,?,?,?,?,30,?,?,?)').run(hash, 1, 'annual', base, rate, commission, T0 * 1000, state, reason);
+    },
     // 订单库里的一笔付款。监听到账的(credited)默认挂在一张已发放的订单上 —— 订阅站里真实的样子;返回那张订单的标识。
     // order: false = 不挂订单;order: '…' = 用这个标识;orderStatus = 那张订单现在的状态。
     payment({ tx, address, micros, at, from, status = 'credited', reason = null, order = status === 'credited', orderStatus = 'fulfilled' }) {
@@ -80,10 +86,11 @@ function setup(t) {
         .run(tx, address, String(micros), at * 1000, JSON.stringify(from ? { from, to: address, value: String(micros) } : { network: 'SOLANA' }), status, reason, hash, at * 1000 + 5000, at * 1000);
       return hash;
     },
-    // 订单库里的一张订单(sol = 它在 Solana 上的收款地址)
-    order({ hash = 'f'.repeat(54) + String(++orderSeq).padStart(10, '0'), address, micros, created, fulfilled = null, status = 'fulfilled', sol: solAddress }) {
+    // 订单库里的一张订单(sol / bsc = 它在 Solana / BSC 上的收款地址)
+    order({ hash = 'f'.repeat(54) + String(++orderSeq).padStart(10, '0'), address, micros, created, fulfilled = null, status = 'fulfilled', sol: solAddress, bsc: bscAddress }) {
       commerce.prepare('INSERT INTO orders VALUES(?,?,?,?,?,?)').run(hash, micros, address, status, created * 1000, fulfilled === null ? null : fulfilled * 1000);
       if (solAddress) commerce.prepare("INSERT INTO order_payment_options VALUES(?, 'SOLANA', ?, ?)").run(hash, solAddress, micros);
+      if (bscAddress) commerce.prepare("INSERT INTO order_payment_options VALUES(?, 'BSC', ?, ?)").run(hash, bscAddress, micros);
       return hash;
     },
     // 订阅站里把一张订单永久删除(退款之后):订单没了,它的付款记录留着、不再挂着订单
@@ -113,7 +120,7 @@ function setup(t) {
   };
   return x;
 }
-// 面板账本校验的移植(reward.Ledger.check):登记服务出的账本,面板必须认
+// 面板账本校验的移植(0.8.3 的 reward.Ledger.check):登记服务出的账本,已经装出去的面板也必须认(新面板对返佣那几项另有核对,见 reward.go)
 function checkLedger(l, now) {
   assert.equal(l.v, 1);
   assert.ok(l.updatedAt > 0 && l.updatedAt <= now + 600);
@@ -520,7 +527,7 @@ test('订单:计入的是订阅站里已发放、现在还在的订单(两条链
 
   const l = await x.tick(T0);
   checkLedger(l, T0);
-  assert.deepEqual(l.pool, { total: 11.99, orderCount: 2, orderAmount: 29.98, orderShare: 11.99, donateCount: 0, donateAmount: 0, points: 0, addresses: 0 });
+  assert.deepEqual(l.pool, { total: 11.99, orderCount: 2, orderAmount: 29.98, commissionCount: 0, commissionAmount: 0, orderShare: 11.99, donateCount: 0, donateAmount: 0, points: 0, addresses: 0 });
   assert.equal(l.orderRate, 0.4);
   assert.equal(l.payoutAt, Date.UTC(2027, 8, 2, 16) / 1000);
   assert.deepEqual(l.deposits.map(d => [d.kind, d.chain, d.amount, d.tx, d.from]), [
@@ -646,6 +653,120 @@ test('给人工发放的订单找付款:只看下单到发放这段时间、打�
   assert.deepEqual(pick([o(88_005_142, 1000, 2000)], [p('x', 60_000_000, 1100)]), [null], '金额差了两成以上');
   assert.deepEqual(pick([o(18_000_001, 1000, 2000), o(18_000_002, 1000, 2000)], [p('x', 18_000_000, 1100)]), ['x', null], '一笔付款只配给一张订单(先发放的那张)');
   assert.deepEqual(pick([o(18_000_001, 1000, 2000)], [p('x', 18_000_000, 1100), p('y', 17_900_000, 1200)]), [null], '候选不止一笔:不硬配');
+  assert.deepEqual(pick([o(88_005_142, 1000, 2000, { bsc_address: '0xB1' })], [p('x', 87_305_142, 1100, '0xB1')]), ['x'], '订单在 BSC 上的收款地址也算');
+  assert.deepEqual(pick([o(88_005_142, 1000, 2000, { sol_address: null, bsc_address: null })], [p('x', 87_305_142, 1100, null)]), [null], '没有的收款地址不算对上');
+});
+
+// ================= 奖池:邀请订单先扣返佣(用户 2026-11-30)、BSC 的订单 =================
+test('邀请订单:先扣掉这张单实际的返佣,剩下的再按 40% 计入;推广者的比例各不相同,按订阅站逐单记的算;返佣状态还没往前走(open)的也扣', async t => {
+  const x = setup(t), solA = x.solAddr(), tronA = x.tronAddr();
+  const buyer = tron();
+  // 默认 20%:18 的单返 3.6(订阅站按基价算,不含零头)
+  const a = x.payment({ tx: 'a'.repeat(64), address: tronA, micros: 18_004_446, at: T0 - 9000, from: buyer });
+  x.referral(a, 3_600_000);
+  // 专属 30%:88 的单返 26.4;订阅站的返佣状态是有人看的时候才往前走的,库里还写着 open
+  const paid = x.chain.pay(solA, 88_005_142, T0 - 8000);
+  const b = x.payment({ tx: 'solana:' + paid.signature, address: solA, micros: 88_005_142, at: T0 - 8000 });
+  x.referral(b, 26_400_000, { state: 'open', rate: 3000 });
+  // 已经结算的(credited,可能已经提现了)照样扣
+  const c = x.payment({ tx: 'c'.repeat(64), address: tronA, micros: 9_991_237, at: T0 - 7000, from: buyer });
+  x.referral(c, 1_998_000, { state: 'credited' });
+  // 不是邀请来的:全额按 40%
+  x.payment({ tx: 'd'.repeat(64), address: tronA, micros: 18_001_875, at: T0 - 6000, from: buyer });
+
+  let l = await x.tick(T0);
+  checkLedger(l, T0);
+  // (134.0027 − 31.998) × 40% = 40.80
+  assert.deepEqual(l.pool, { total: 40.8, orderCount: 4, orderAmount: 134, commissionCount: 3, commissionAmount: 32, orderShare: 40.8, donateCount: 0, donateAmount: 0, points: 0, addresses: 0 });
+  assert.deepEqual(l.deposits.map(d => [d.amount, d.commission]), [[18.001875, undefined], [9.991237, 1.998], [88.005142, 26.4], [18.004446, 3.6]]);
+  // 面板照逐笔的 (金额 − 返佣) × 40% 算出来的,和合计对得上
+  const per = l.deposits.reduce((s, d) => s + (d.amount - (d.commission || 0)) * l.orderRate, 0);
+  assert.ok(Math.abs(per - l.pool.orderShare) < 0.01, String(per));
+  assert.ok(!/rate_?bps|"rate"|affiliate|referr/i.test(JSON.stringify(l)), '推广者和比例不进账本(只有返佣额)');
+
+  // 后台把那笔 30% 的返佣作废了(查出来是作弊):这张单改按全额计入。作废不碰付款记录,每小时对全表的那一遍跟上
+  x.commerce.prepare("UPDATE affiliate_referrals SET state = 'void', void_reason = 'admin' WHERE order_hash = ?").run(b);
+  l = await x.tick(T0 + 3700);
+  // (134.0027 − 5.598) × 40% = 51.36
+  assert.deepEqual([l.pool.commissionCount, l.pool.commissionAmount, l.pool.orderShare, l.pool.total], [2, 5.6, 51.36, 51.36]);
+  assert.equal(l.deposits.find(d => d.amount === 88.005142).commission, undefined);
+
+  // 那张 20% 的单退款了(订阅站把返佣作废、订单标成已退款):整笔作废,返佣也就不扣了;作废的那一笔还带着它计入时扣的返佣
+  x.commerce.prepare("UPDATE affiliate_referrals SET state = 'void', void_reason = 'refunded' WHERE order_hash = ?").run(a);
+  x.commerce.prepare("UPDATE orders SET status = 'refunded' WHERE order_hash = ?").run(a);
+  l = await x.tick(T0 + 7400);
+  checkLedger(l, T0 + 7400);
+  // (115.998254 − 1.998) × 40% = 45.60
+  assert.deepEqual([l.pool.orderCount, l.pool.orderAmount, l.pool.commissionCount, l.pool.commissionAmount, l.pool.orderShare], [3, 116, 1, 2, 45.6]);
+  assert.deepEqual(l.deposits.filter(d => d.void).map(d => [d.amount, d.commission]), [[18.004446, 3.6]]);
+});
+
+test('邀请订单:到账的那一轮就带着返佣记上(不用等每小时那一遍);返佣比实收还多(不该有)最多扣到实收为止', async t => {
+  const x = setup(t), tronA = x.tronAddr();
+  x.solAddr();
+  const buyer = tron();
+  x.payment({ tx: 'a'.repeat(64), address: tronA, micros: 18_004_446, at: T0 - 9000, from: buyer });
+  let l = await x.tick(T0);
+  assert.equal(l.pool.orderShare, 7.2);
+  const e = x.payment({ tx: 'e'.repeat(64), address: tronA, micros: 18_002_222, at: T0 + 60, from: buyer });
+  x.referral(e, 3_600_000);
+  const f = x.payment({ tx: 'f'.repeat(64), address: tronA, micros: 5_000_001, at: T0 + 70, from: buyer });
+  x.referral(f, 9_000_000, { rate: 5000 });
+  l = await x.tick(T0 + 120);
+  checkLedger(l, T0 + 120);
+  assert.deepEqual(l.deposits.map(d => [d.tx[0], d.commission]), [['f', 5.000001], ['e', 3.6], ['a', undefined]]);
+  // (41.006669 − 3.6 − 5.000001) × 40% = 12.96
+  assert.deepEqual([l.pool.orderCount, l.pool.orderAmount, l.pool.commissionCount, l.pool.commissionAmount, l.pool.orderShare, l.pool.total], [3, 41.01, 2, 8.6, 12.96, 12.96]);
+  assert.deepEqual(x.deposits().map(d => d.commission), [0, 3_600_000, 5_000_001]);
+});
+
+test('人工确认发放的邀请订单也扣返佣:对上了链上那一笔的、没对上(按订单金额记)的都扣', async t => {
+  const x = setup(t), tronA = x.tronAddr(), solA = x.solAddr(), bscA = x.bscAddr();
+  // 对上了:客人在 BSC 上少转了一点,订阅站标成金额对不上,管理员核对后手动发放
+  x.payment({ tx: 'bsc:0x' + 'cd'.repeat(32), address: bscA, micros: 87_905_142, at: T0 - 1700, status: 'review', reason: 'UNMATCHED_AMOUNT' });
+  const m1 = x.order({ address: tronA, sol: solA, bsc: bscA, micros: 88_005_142, created: T0 - 1800, fulfilled: T0 - 100 });
+  x.referral(m1, 17_600_000);
+  // 没对上:那段时间里有两笔对不上的付款,分不清是哪一笔 → 按订单金额记
+  x.payment({ tx: 'b'.repeat(64), address: tronA, micros: 18_000_000, at: T0 - 5000, from: tron(), status: 'review', reason: 'UNMATCHED_AMOUNT' });
+  x.payment({ tx: 'c'.repeat(64), address: tronA, micros: 18_001_208, at: T0 - 4900, from: tron(), status: 'review', reason: 'UNMATCHED_AMOUNT' });
+  const m2 = x.order({ address: tronA, micros: 18_003_708, created: T0 - 5100, fulfilled: T0 - 4000 });
+  x.referral(m2, 3_600_000, { state: 'open' });
+  const l = await x.tick(T0);
+  checkLedger(l, T0);
+  assert.deepEqual(l.deposits.map(d => [d.chain, d.tx.slice(0, 4), d.amount, d.commission, d.note]), [
+    ['bsc', '0xcd', 87.905142, 17.6, 'manual'],
+    ['tron', '', 18.003708, 3.6, 'manual'],
+  ]);
+  // (105.90885 − 21.2) × 40% = 33.88
+  assert.deepEqual([l.pool.orderCount, l.pool.orderAmount, l.pool.commissionCount, l.pool.commissionAmount, l.pool.orderShare], [2, 105.91, 2, 21.2, 33.88]);
+});
+
+test('BSC 付款的订单也进奖池:交易号去掉 bsc: 前缀;收款地址在 otherChains(chains 里只有 TRON / Solana,老面板只认这两条);人工确认的也找得到 BSC 上那一笔', async t => {
+  const x = setup(t), solA = x.solAddr(), tronA = x.tronAddr(), bscA = x.bscAddr(), bscB = x.bscAddr(1);
+  const tx1 = '0x' + 'ab'.repeat(32), tx2 = '0x' + 'cd'.repeat(32);
+  const h = x.payment({ tx: 'bsc:' + tx1, address: bscA, micros: 18_003_621, at: T0 - 5000 });
+  x.referral(h, 3_600_000);
+  // 客人在 BSC 上少转了一点:订阅站标成金额对不上,管理员核对后手动发放
+  x.payment({ tx: 'bsc:' + tx2, address: bscA, micros: 87_905_142, at: T0 - 1700, status: 'review', reason: 'UNMATCHED_AMOUNT' });
+  x.order({ address: tronA, sol: solA, bsc: bscA, micros: 88_005_142, created: T0 - 1800, fulfilled: T0 - 100 });
+  const l = await x.tick(T0);
+  checkLedger(l, T0);
+  assert.deepEqual(l.deposits.map(d => [d.chain, d.address, d.tx, d.amount, d.commission, d.note, d.from]), [
+    ['bsc', bscA, tx2, 87.905142, undefined, 'manual', ''],
+    ['bsc', bscA, tx1, 18.003621, 3.6, undefined, ''], // 订阅站的 BSC 付款记录里没有付款方:空着
+  ]);
+  assert.deepEqual(l.chains.map(c => c.chain), ['solana', 'tron']);
+  // 启用着的 BSC 收款地址都列出来(还没收过款的那个也列)
+  assert.deepEqual(l.otherChains, [{ chain: 'bsc', address: bscA, received: 105.91 }, { chain: 'bsc', address: bscB, received: 0 }]);
+  // (105.908763 − 3.6) × 40% = 40.92
+  assert.deepEqual([l.pool.orderCount, l.pool.orderAmount, l.pool.commissionAmount, l.pool.orderShare], [2, 105.91, 3.6, 40.92]);
+  // 停用了的 BSC 收款地址:有过入账的照样列着(和另外两条链一样),没收过款的不列。
+  // 收款地址十分钟查一次(定时任务里单独一步):十分钟之内出的账本还是记着的那份
+  x.commerce.prepare('UPDATE bsc_payment_addresses SET enabled = 0').run();
+  const l1 = await x.tick(T0 + 300);
+  assert.deepEqual(l1.otherChains.map(c => c.address), [bscA, bscB], '十分钟之内用记着的');
+  const l2 = await x.tick(T0 + 700);
+  assert.deepEqual(l2.otherChains, [{ chain: 'bsc', address: bscA, received: 105.91 }]);
 });
 
 test('登记服务对订单库只有 SELECT(读源码逐处核对)', () => {
@@ -657,11 +778,16 @@ test('登记服务对订单库只有 SELECT(读源码逐处核对)', () => {
   const others = [...src.matchAll(/^.*env\.COMMERCE.*$/gm)].map(m => m[0].trim()).filter(l => !l.startsWith('//'));
   assert.equal(others.length, 2, others.join('\n'));
   for (const l of others) assert.match(l, /readOnly\(env\.COMMERCE\)/, l);
-  // 用到的表(子查询里的也算;拼进语句里的那一段「订单还在且已发放」的条件先展开)
+  // 用到的表(子查询里的也算;拼进语句里的那两段 —— 「订单还在且已发放」的条件、这张单的返佣 —— 先展开)
   const validOrder = /const validOrder = "([^"]+)";/.exec(src)[1];
-  const sqls = [...src.matchAll(/commerce\(env\)\s*,\s*([`'"])([\s\S]*?)\1/g)].map(m => m[2].replace('${validOrder}', validOrder));
+  const commissionSql = /const commissionOf = t => `([^`]+)`;/.exec(src)[1];
+  const sqls = [...src.matchAll(/commerce\(env\)\s*,\s*([`'"])([\s\S]*?)\1/g)].map(m => m[2].replace('${validOrder}', validOrder)
+    .replace(/\$\{commissionOf\('(\w+)'\)\}/g, (_, t) => commissionSql.replace('${t}', t)));
+  assert.ok(sqls.filter(s => s.includes('affiliate_referrals')).length >= 2, '付款和人工确认两处都要带上返佣');
   const tables = sqls.flatMap(s => [...s.matchAll(/\bFROM\s+(\w+)/g)].map(m => m[1]));
-  assert.deepEqual([...new Set(tables)].sort(), ['order_payment_options', 'orders', 'payment_addresses', 'payments', 'solana_amount_reservations', 'solana_payment_addresses']);
+  assert.deepEqual([...new Set(tables)].sort(), ['affiliate_referrals', 'bsc_payment_addresses', 'order_payment_options', 'orders', 'payment_addresses', 'payments', 'solana_amount_reservations', 'solana_payment_addresses']);
+  // 返佣表只取返佣额(和按状态筛),推广者是谁、比例多少都不取
+  for (const s of sqls) for (const m of s.matchAll(/\bSELECT\b((?:(?!\bSELECT\b)[\s\S])*?)\bFROM\s+affiliate_referrals\b/gi)) assert.match(m[1].trim(), /^r\.commission_micros$/, s);
   for (const s of sqls) assert.ok(!/\b(INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP|ALTER|PRAGMA|ATTACH)\b/i.test(s), s);
   // 订单号是订阅的使用凭证。订单表只拿状态、金额、收款地址、时间;订单的标识(order_hash)只许出现在连接条件里,
   // 任何一层 SELECT 取出来的列里都不许有它;订单号的密文、订阅的密文这些列一个字都不许提;不整行整行地取。
@@ -720,7 +846,7 @@ test('订单库的句柄只放行查询:写、改表结构、一次带几条语�
 });
 
 // ================= 奖池:捐赠(只认留名的) =================
-const ZERO = { total: 0, orderCount: 0, orderAmount: 0, orderShare: 0, donateCount: 0, donateAmount: 0, points: 0, addresses: 0 };
+const ZERO = { total: 0, orderCount: 0, orderAmount: 0, commissionCount: 0, commissionAmount: 0, orderShare: 0, donateCount: 0, donateAmount: 0, points: 0, addresses: 0 };
 test('只有留名捐赠计入奖池:没登记就转进来的(不管多少)、转出的、失败的,一律不计、不列', async t => {
   const x = setup(t), solA = x.solAddr();
   await x.tick(T0);

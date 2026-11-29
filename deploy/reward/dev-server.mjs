@@ -7,7 +7,8 @@
 //
 // 另外有几个只在这里才有的开发接口(线上的 worker.mjs 里没有):
 //   POST /dev/pay    {"amount": 10.037}                往奖池地址转一笔(模拟链上到账)
-//   POST /dev/order  {"amount": 9.99, "chain": "tron"} 订阅站认了一笔订单(chain 省略 = solana)
+//   POST /dev/order  {"amount": 9.99, "chain": "tron"} 订阅站认了一笔订单(chain:solana / tron / bsc,省略 = solana;
+//                    "ref": 2000 = 邀请来的,推广者的返佣比例(万分之几),返佣按 amount × 比例 记在订阅站的返佣表里)
 //   POST /dev/tick                                     马上跑一轮定时任务
 //   GET  /dev/state                                    库里现在的面板、地址、留名、最近的记录
 // 请求头 X-Dev-IP 可以冒充来源地址(试「一处来源只认一个地址」时用)。
@@ -30,18 +31,28 @@ const commerceFile = path.join(dir, 'commerce.db');
 const commerce = openDB(commerceFile); commerce.exec(COMMERCE_SCHEMA);
 const db = openDB(process.env.RW_DB || ':memory:'); db.exec(fs.readFileSync(path.join(here, 'schema.sql'), 'utf8'));
 const chain = newChain(gen);
-const solAddr = gen.sol(), tronAddr = b58(Uint8Array.from([0x41, ...rnd(24)]));
+const solAddr = gen.sol(), tronAddr = b58(Uint8Array.from([0x41, ...rnd(24)])), hexOf = n => Buffer.from(rnd(n)).toString('hex'), bscAddr = '0x' + hexOf(20);
 commerce.prepare('INSERT INTO solana_payment_addresses VALUES(?,1,0,0,0)').run(solAddr);
 commerce.prepare('INSERT INTO payment_addresses VALUES(?,1,0,0,0)').run(tronAddr);
+commerce.prepare('INSERT INTO bsc_payment_addresses VALUES(?,1,0,0,0)').run(bscAddr);
 chain.open(solAddr);
 const env = { DB: d1(db), COMMERCE: d1(openDB(commerceFile, { readOnly: true })), SALT: 'dev', SOLANA_RPC: 'http://rpc.test', TRON_API: 'http://tron.test', FETCH: chain.fetch };
 
-// 订阅站认了一笔订单:一张已发放的订单 + 挂在它上面的一笔监听到账的付款。金额照订阅站的样子带一截零头(第 6 位小数不是 0)。
-function order(amount, where = 'solana') {
+// 订阅站认了一笔订单:一张已发放的订单 + 挂在它上面的一笔监听到账的付款。金额带一截零头,最后一位小数不是 0(订阅站 2026-11-29 起是 4 位小数,这里照老的 6 位造,不影响试跑)。
+// ref = 邀请来的(推广者的返佣比例,万分之几):订阅站按基价 × 比例记一笔返佣(下单时就记下,和订阅站一样)
+function order(amount, where = 'solana', ref = 0) {
   let m = Math.round(amount * 1e6) + 1 + rnd(1)[0] * 37 % 9999;
   if (m % 10 === 0) m += 3;
-  const at = now(), hash = Buffer.from(rnd(32)).toString('hex');
+  const at = now(), hash = Buffer.from(rnd(32)).toString('hex'), base = Math.round(amount * 1e6);
   commerce.prepare("INSERT INTO orders VALUES(?,?,?,'fulfilled',?,?)").run(hash, m, tronAddr, at * 1000 - 60000, at * 1000 + 60000);
+  if (ref > 0) commerce.prepare("INSERT INTO affiliate_referrals VALUES(?,1,'dev',?,?,?,30,?,'pending',NULL)").run(hash, base, ref, Math.floor(base * ref / 10000), at * 1000 - 60000);
+  if (where === 'bsc') {
+    const tx = '0x' + hexOf(32);
+    commerce.prepare("INSERT INTO order_payment_options VALUES(?, 'BSC', ?, ?)").run(hash, bscAddr, m);
+    commerce.prepare("INSERT INTO payments(tx_id,address,amount_micros,block_timestamp,event_json,status,order_hash,checked_at,created_at) VALUES(?,?,?,?,?,'credited',?,?,?)")
+      .run('bsc:' + tx, bscAddr, String(m), at * 1000, JSON.stringify({ network: 'BSC', txHash: tx, logIndex: 0 }), hash, at * 1000, at * 1000);
+    return { chain: 'bsc', tx, amount: m / 1e6 };
+  }
   if (where === 'tron') {
     const tx = Buffer.from(rnd(32)).toString('hex');
     commerce.prepare("INSERT INTO payments(tx_id,address,amount_micros,block_timestamp,event_json,status,order_hash,checked_at,created_at) VALUES(?,?,?,?,?,'credited',?,?,?)")
@@ -66,7 +77,9 @@ async function dev(method, pathname, body) {
   }
   if (method === 'POST' && pathname === '/dev/order') {
     if (!(Number(body.amount) > 0)) return [400, { error: 'amount?' }];
-    return [200, order(Number(body.amount), body.chain)];
+    const ref = Number(body.ref) || 0;
+    if (!(ref >= 0 && ref <= 5000)) return [400, { error: 'ref?' }];
+    return [200, order(Number(body.amount), body.chain, ref)];
   }
   if (method === 'POST' && pathname === '/dev/tick') { const l = await tick(env, now()); return [200, { pool: l && l.pool }]; }
   if (method === 'GET' && pathname === '/dev/state') {

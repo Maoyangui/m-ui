@@ -91,7 +91,8 @@ page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', e => errors.push(String(e)));
 page.on('request', r => requests.push(r.url()));
 page.on('response', r => { if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`); });
-page.on('requestfailed', r => badResponses.push(`failed ${r.url()}`));
+// 页面图标(logo.svg)在翻页 / 刷新的瞬间常被浏览器中断(net::ERR_ABORTED,main 上原来就时有时无):只放过这一种,别的失败照样算
+page.on('requestfailed', r => { const why = (r.failure() || {}).errorText || ''; if (why === 'net::ERR_ABORTED' && r.url().endsWith('/logo.svg')) return; badResponses.push(`failed ${r.url()} ${why}`); });
 
 const first = await page.goto(DEMO + '#/dashboard', { waitUntil: 'networkidle' });
 if (first.status() !== 200) fail(`/demo/ 返回 ${first.status()}`); else pass('/demo/ 200');
