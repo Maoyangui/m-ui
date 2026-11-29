@@ -203,9 +203,10 @@ func TestSignedInDevicesAndLoginLog(t *testing.T) {
 // 登录日志只留最近 AdminLoginKeep 条
 func TestLoginLogIsCapped(t *testing.T) {
 	s := loginFeatureServer(t)
+	base := time.Now().Unix() - int64(model.AdminLoginKeep) - 3600 // 都在保留时间(默认 7 天)以内,只测条数上限
 	rows := make([]model.AdminLogin, 0, model.AdminLoginKeep+35)
 	for i := 0; i < model.AdminLoginKeep+35; i++ {
-		rows = append(rows, model.AdminLogin{At: int64(1000 + i), User: "admin", IP: "198.51.100.1", OK: true, Via: "password"})
+		rows = append(rows, model.AdminLogin{At: base + int64(i), User: "admin", IP: "198.51.100.1", OK: true, Via: "password"})
 	}
 	if err := s.db.CreateInBatches(rows, 100).Error; err != nil {
 		t.Fatal(err)
@@ -220,7 +221,7 @@ func TestLoginLogIsCapped(t *testing.T) {
 	}
 	var oldest model.AdminLogin
 	s.db.Order("id asc").First(&oldest)
-	if oldest.At < 1035 {
+	if oldest.At < base+35 {
 		t.Fatalf("最老的应当被清掉了,最老一条 at=%d", oldest.At)
 	}
 }

@@ -670,22 +670,33 @@ else fail(`Reality 握手目标不对:${JSON.stringify({ rtBusy, rtCands, rtSame
 
 // 管理员页:上次登录两行、已登录设备(能踢)、登录日志(收着,点开才取)、通行密钥
 await page.goto(`${DEMO}#/admin`); await page.waitForTimeout(1000);
-const admCard = await page.evaluate(() => ({ ll: document.querySelectorAll('.adm-ll').length, ip: (document.querySelector('.adm-ip') || {}).textContent || '', n: (document.querySelector('[data-act="adm.sessions"] .h-count') || {}).textContent || '', pk: document.querySelectorAll('.adm-pk-row').length }));
+const admCard = await page.evaluate(() => ({ ll: document.querySelectorAll('.adm-ll').length, ip: (document.querySelector('.adm-ip') || {}).textContent || '', n: (document.querySelector('.adm-sess-n') || {}).textContent || '', pk: document.querySelectorAll('.adm-pk-row').length }));
 await page.locator('[data-act="adm.sessions"]').click(); await page.waitForTimeout(700);
 const sess0 = await page.evaluate(() => ({ rows: document.querySelectorAll('.adm-sess-row').length, cur: document.querySelectorAll('.adm-sess-row.cur').length, kick: document.querySelectorAll('[data-act="adm.kick"]').length }));
 await page.locator('[data-act="adm.kick"]').first().click(); await page.waitForTimeout(900);
 const sess1 = await page.locator('.adm-sess-row').count();
 await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
-await page.locator('#adm-log > summary').click(); await page.waitForTimeout(800);
+await page.locator('[data-act="adm.logins"]').click(); await page.waitForTimeout(800); // 登录日志在卡片的一行里,点「查看」开弹窗
 const log0 = await page.evaluate(() => ({ rows: document.querySelectorAll('#adm-log-body tbody tr').length, fail: document.querySelectorAll('#adm-log-body tr.adm-log-fail').length, more: document.querySelectorAll('[data-act="adm.logMore"]').length }));
 await page.locator('[data-act="adm.logMore"]').click(); await page.waitForTimeout(700);
 const log1 = await page.locator('#adm-log-body tbody tr').count();
+// 弹窗里选多久以后自动删除:选了就保存(演示数据最老的在十天前,选 1 天后只剩最近一天的);再选回不自动删除
+const keep0 = (await page.locator('#adm-log-keep .pick-v').innerText().catch(() => '')).trim();
+await page.locator('#adm-log-keep > summary').click(); await page.waitForTimeout(200);
+const keepOpts = await page.locator('#adm-log-keep .menu-list button').count();
+await page.locator('#adm-log-keep [data-act="adm.logKeep"][data-id="1"]').click(); await page.waitForTimeout(900);
+const keep1 = { label: (await page.locator('#adm-log-keep .pick-v').innerText().catch(() => '')).trim(), rows: await page.locator('#adm-log-body tbody tr').count(), del: await page.locator('#modal [data-act*="clear"], #modal [data-act*="logDel"]').count() };
+await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
+const logCard = await page.evaluate(() => ({ rows: document.querySelectorAll('#adm-acct .adm-meta-row').length, n: (document.querySelector('.adm-log-n') || {}).textContent || '', inline: document.querySelectorAll('#page details.adm-log, #page #adm-log').length }));
+if (keep0 && keepOpts === 5 && keep1.label && keep1.label !== keep0 && keep1.rows >= 1 && keep1.rows < 30 && keep1.del === 0 && logCard.rows === 4 && logCard.inline === 0 && /\d/.test(logCard.n))
+  pass('登录日志:在卡片的一行里点开弹窗;自动删除五档、选了就生效(选 1 天后只剩最近一天的),没有手动删除;页面上不再有整段日志');
+else fail(`登录日志的弹窗 / 自动删除不对:${JSON.stringify({ keep0, keepOpts, keep1, logCard })}`);
 await page.locator('[data-act="adm.pkAdd"]').click(); await page.waitForTimeout(400);
 await page.locator('#pk-name').fill('smoke'); await page.locator('#pk-pw').fill('x');
 await page.locator('#modal-save').click(); await page.waitForTimeout(900);
 const pkErr = await page.evaluate(() => (document.getElementById('modal-err') || {}).textContent || '');
 await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
-if (admCard.ll === 2 && admCard.ip === '198.51.100.7' && admCard.n === '3' && admCard.pk === 2 && sess0.rows === 3 && sess0.cur === 1 && sess0.kick >= 2 && sess1 === 2 && log0.rows === 30 && log0.fail >= 3 && log0.more === 1 && log1 === 46 && pkErr.length > 10)
+if (admCard.ll === 2 && admCard.ip === '198.51.100.7' && /^3\D/.test(admCard.n) && admCard.pk === 2 && sess0.rows === 3 && sess0.cur === 1 && sess0.kick >= 2 && sess1 === 2 && log0.rows === 30 && log0.fail >= 3 && log0.more === 1 && log1 === 46 && pkErr.length > 10)
   pass('管理员页:上次登录分两行、已登录设备 3 台踢掉一台剩 2 台、登录日志先给 30 条再点出全部 46 条(失败的标出来)、通行密钥两把,演示里不真绑定');
 else fail(`管理员页的新界面不对:${JSON.stringify({ admCard, sess0, sess1, log0, log1, pkErr: pkErr.slice(0, 40) })}`);
 

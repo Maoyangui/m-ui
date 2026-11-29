@@ -69,7 +69,7 @@ var globalKeys = setOf(
 	"warpTcpOnlyDone",
 	"statsBucketSeconds", "trafficAge", "subLogAge", "auditAge",
 	"resellerEnabled", "backupHour", "backupKeep", "backupTelegram",
-	"totpEnabled", "totpSecret", "apiEnabled", "apiToken", "apiIpAllow", "apiIpList", "adminDefault", "sessionMaxAge",
+	"totpEnabled", "totpSecret", "apiEnabled", "apiToken", "apiIpAllow", "apiIpList", "adminDefault", "sessionMaxAge", "adminLoginKeepDays",
 	// 防火墙:自动拉黑(默认关)、系统防火墙开着时自动放行 m-ui 的端口(默认开,随快照发给副机)
 	"fwAutoBan", "fwAutoAllow",
 	// 流量奖励:开关、登记的地址、面板身份(签上报用的私钥)、提醒收起时的积分数、最近一次上报的结果、正在等到账的那笔捐赠。

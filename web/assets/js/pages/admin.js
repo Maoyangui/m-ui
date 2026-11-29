@@ -4,7 +4,7 @@
 import { state } from '../app.js';
 import { get, post, totpQrUrl } from '../api.js';
 import { t } from '../i18n.js';
-import { esc, toast, registerActions, field, fv, openModal, modalGen, badge, confirm, setHTML, fmtDate, fmtRelative, tzDate } from '../ui.js';
+import { esc, toast, registerActions, field, fv, openModal, modalGen, closeMenus, badge, confirm, setHTML, fmtDate, fmtRelative, tzDate } from '../ui.js';
 import { mountApiCard } from '../apikeys.js';
 import { mountTotp } from '../totp.js';
 import { passkeyBlocked, passkeyCancelled, passkeyRegister, uaLabel } from '../passkey.js';
@@ -13,7 +13,7 @@ export const title = () => t('adm.title');
 export const subtitle = () => t('adm.subtitle');
 
 let info = {};
-let logins = { rows: [], more: false, total: 0, loaded: false };
+let logins = { rows: [], more: false, total: 0, loaded: false, keepDays: 7, keepChoices: [1, 3, 7, 30, 0], max: 0 };
 
 const two = n => String(n).padStart(2, '0');
 // 精简的时间:今年的不写年份(11-29 03:21),往年的带年(2025-11-29 03:21)。按面板时区。
@@ -41,15 +41,23 @@ function lastLogin() {
 function accountCard() {
   const weak = !!(state.status || {}).defaultPassword;
   const ll = lastLogin();
-  const n = Number(info.sessions) || 0;
+  const n = Number(info.sessions) || 0, nLog = Number(info.logins) || 0;
+  // 名字下面三行,左边名目、右边值:上次登录的时间、登录 IP(用户 11-29:一行时间、一行 IP)、现在几台设备登录着(右边小按钮点开看、能踢)。
+  // 右边那张卡片(两步验证 + 通行密钥)比较高,这三行让这张自然和它差不多高,名字和按钮之间不再空出一大块
+  const row = (k, v, x = '') => `<div class="adm-meta-row"><span class="adm-meta-k">${esc(k)}</span><span class="adm-meta-v">${v}</span><span class="adm-meta-x">${x}</span></div>`;
+  const rows = (ll
+    ? row(t('adm.lastLogin'), `<span class="adm-ll" title="${esc(ll.full)}">${esc(ll.time)}</span>`) + (ll.ip ? row(t('adm.lastIp'), `<span class="adm-ll adm-ip" title="${esc(ll.ip)}">${esc(ll.ip)}</span>`) : '')
+    : row(t('adm.lastLogin'), `<span class="adm-ll muted">${esc(t('adm.neverLogin'))}</span>`))
+    + row(t('adm.sessions'), `<span class="adm-sess-n">${esc(t('adm.sess.count', { n }))}</span>`,
+      `<button class="btn sm" data-act="adm.sessions" title="${esc(t('adm.sess.help'))}">${esc(t('adm.sess.view'))}</button>`)
+    // 登录日志也在这张卡片里(用户 11-29:整段摆在页面上把页面拉得太长,下面还有外部 API):一行写着现在几条,点「查看」开弹窗
+    + row(t('adm.logins'), `<span class="adm-log-n">${esc(nLog ? t('api.log.total', { n: nLog }) : t('adm.neverLogin'))}</span>`,
+      `<button class="btn sm" data-act="adm.logins" title="${esc(t('adm.logins.help'))}">${esc(t('adm.sess.view'))}</button>`);
   return `<div class="card-head"><h2>${t('adm.account')}</h2>${weak ? badge(t('adm.defaultPw'), 'warn') : ''}</div>
-    <div class="adm-who"><span class="adm-ava"><i class="i i-user"></i></span>
-      <div><b>${esc(info.username || '')}</b>${ll
-    ? `<span class="muted small adm-ll" title="${esc(t('adm.lastLogin') + ' ' + ll.full)}">${t('adm.lastLogin')} ${esc(ll.time)}</span>${ll.ip ? `<span class="muted small adm-ll adm-ip">${esc(ll.ip)}</span>` : ''}`
-    : `<span class="muted small adm-ll">${esc(t('adm.neverLogin'))}</span>`}</div></div>
+    <div class="adm-who"><span class="adm-ava"><i class="i i-user"></i></span><div><b>${esc(info.username || '')}</b></div></div>
+    <div class="adm-meta">${rows}</div>
     ${weak ? `<p class="hint warn">${esc(t('alert.defaultPw'))}</p>` : ''}
-    <div class="card-acts"><button class="btn sm${weak ? ' primary' : ''}" data-act="adm.editAccount">${t(weak ? 'alert.changeNow' : 'adm.accountEdit')}</button>
-      <button class="btn sm ghost" data-act="adm.sessions" title="${esc(t('adm.sess.help'))}">${esc(t('adm.sessions'))}${n ? `<span class="h-count">${n}</span>` : ''}</button></div>`;
+    <div class="card-acts"><button class="btn sm${weak ? ' primary' : ''}" data-act="adm.editAccount">${t(weak ? 'alert.changeNow' : 'adm.accountEdit')}</button></div>`;
 }
 
 function editAccount() {
@@ -148,7 +156,14 @@ function delPasskey(id) {
   }, { saveText: t('common.delete'), danger: true });
 }
 
-// ---- 登录日志:收着的一条,点开才取;时间 / IP / 浏览器三列,失败的在时间后面标出来 ----
+// ---- 登录日志:卡片上那一行点「查看」,在轻量弹窗里看;时间 / IP / 浏览器三列,失败的在时间后面标出来 ----
+// 日志不能手动删除(进了面板的人抹不掉自己是怎么进来的),只能选多久以后自动删除:弹窗右上角的选择框,选了就保存。
+const keepLabel = d => (d === 0 ? t('adm.log.keepNever') : d === 30 ? t('adm.log.keepMonth') : t('adm.log.keepDays', { n: d }));
+function keepPick() {
+  const cur = logins.keepDays;
+  return `<details class="menu pick sm" id="adm-log-keep"><summary class="pick-box" aria-label="${esc(t('adm.log.keep'))}" title="${esc(t('adm.log.keepTip'))}"><span class="pick-v">${esc(keepLabel(cur))}</span></summary>
+    <div class="menu-list">${(logins.keepChoices || []).map(d => `<button type="button" data-act="adm.logKeep" data-id="${d}" class="${d === cur ? 'on' : ''}"><span class="pick-name">${esc(keepLabel(d))}</span></button>`).join('')}</div></details>`;
+}
 function loginRow(l) {
   const label = uaLabel(l.ua);
   const fail = l.ok ? '' : ` ${badge(t('adm.log.fail'), 'danger')}`;
@@ -156,12 +171,14 @@ function loginRow(l) {
   const via = l.ok && l.via === 'passkey' ? ` ${badge(t('adm.pk'), '')}` : '';
   return `<tr${l.ok ? '' : ' class="adm-log-fail"'}><td class="num" title="${esc(fmtDate(l.at))}">${esc(shortTime(l.at))}${fail}${via}${why}</td>
     <td class="num">${esc(l.ip || '')}</td>
-    <td class="adm-ua"><span class="ua" title="${esc(l.ua || '')}">${l.ua ? esc(label ? label : l.ua) : '<span class="muted">—</span>'}</span>${label && l.ua ? `<span class="muted small ua-raw" title="${esc(l.ua)}">${esc(l.ua)}</span>` : ''}</td></tr>`;
+    <td class="adm-ua"><span class="ua" title="${esc(l.ua || '')}">${l.ua ? esc(label ? label : l.ua) : '<span class="muted">—</span>'}</span>${label && l.ua && label !== l.ua ? `<span class="muted small ua-raw" title="${esc(l.ua)}">${esc(l.ua)}</span>` : ''}</td></tr>`;
 }
 function loginsHTML() {
   if (!logins.loaded) return `<p class="muted">${esc(t('common.loading'))}</p>`;
-  if (!logins.rows.length) return `<p class="muted">${esc(t('adm.log.empty'))}</p>`;
-  return `<div class="table-wrap"><table class="grid adm-log-grid"><thead><tr><th>${t('adm.log.time')}</th><th>IP</th><th>${t('adm.log.ua')}</th></tr></thead>
+  const head = `<p class="hint xp">${esc(t('adm.log.help', { max: logins.max || 2000 }))}</p>
+    <div class="adm-log-bar"><span class="muted small">${esc(t('api.log.total', { n: logins.total }))}</span>${keepPick()}</div>`;
+  if (!logins.rows.length) return head + `<p class="muted">${esc(t('adm.log.empty'))}</p>`;
+  return head + `<div class="table-wrap"><table class="grid adm-log-grid"><thead><tr><th>${t('adm.log.time')}</th><th>IP</th><th>${t('adm.log.ua')}</th></tr></thead>
     <tbody>${logins.rows.map(loginRow).join('')}</tbody></table></div>
     ${logins.more ? `<div class="card-acts end"><button class="btn sm ghost" data-act="adm.logMore">${t('common.more')}</button></div>` : ''}`;
 }
@@ -169,22 +186,27 @@ async function loadLogins(more) {
   const last = more && logins.rows.length ? logins.rows[logins.rows.length - 1].id : 0;
   try {
     const r = await get('admin/logins?limit=30' + (last ? '&before=' + last : ''));
-    logins = { rows: more ? logins.rows.concat(r.logins || []) : (r.logins || []), more: !!r.more, total: r.total || 0, loaded: true };
+    logins = { rows: more ? logins.rows.concat(r.logins || []) : (r.logins || []), more: !!r.more, total: r.total || 0, loaded: true,
+      keepDays: Number.isInteger(r.keepDays) ? r.keepDays : 7, keepChoices: r.keepChoices || [1, 3, 7, 30, 0], max: r.max || 0 };
+    // 卡片上那一行的条数跟着变(刚按新的期限删过、或者别处又登录了)
+    if (info.logins !== logins.total) { info.logins = logins.total; setHTML('adm-acct', accountCard()); }
   } catch (e) { toast(e.message, 'err'); logins.loaded = true; }
   setHTML('adm-log-body', loginsHTML());
+}
+async function openLogins() {
+  logins = { ...logins, rows: [], more: false, loaded: false };
+  openModal(t('adm.logins'), `<div id="adm-log-body">${loginsHTML()}</div>`, null, { cancelText: t('common.close'), wide: true });
+  await loadLogins(false);
 }
 
 export async function render(el) {
   info = await get('admin/info');
-  logins = { rows: [], more: false, total: 0, loaded: false };
   el.innerHTML = `
     <div class="adm-top">
       <section class="card" id="adm-acct">${accountCard()}</section>
       <section class="card adm-2fa"><div id="adm-totp"></div><div id="adm-pk" class="adm-pk">${passkeyBlock()}</div></section>
     </div>
-    <details class="card cert-log adm-log" id="adm-log"><summary><h2>${t('adm.logins')}</h2><span class="muted small">${esc(t('adm.logins.help'))}</span></summary><div id="adm-log-body"></div></details>
     <section class="card" id="adm-api"></section>`;
-  document.getElementById('adm-log').addEventListener('toggle', e => { if (e.target.open && !logins.loaded) { setHTML('adm-log-body', loginsHTML()); loadLogins(false); } });
   await Promise.all([
     mountTotp({
       el: 'adm-totp',
@@ -237,4 +259,14 @@ registerActions({
   'adm.pkAdd': () => addPasskey(),
   'adm.pkDel': id => delPasskey(id),
   'adm.logMore': () => loadLogins(true),
+  'adm.logins': () => openLogins(),
+  // 选了就保存;过了新期限的那些当场就删掉了,重新取一遍
+  'adm.logKeep': async id => {
+    closeMenus();
+    const days = Number(id);
+    if (!Number.isInteger(days) || days === logins.keepDays) return;
+    try { await post('admin/logins/keep', { days }); toast(t('common.saved'), 'ok'); }
+    catch (e) { toast(e.message, 'err'); }
+    await loadLogins(false);
+  },
 });

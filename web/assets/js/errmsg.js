@@ -17,6 +17,7 @@ const EN = /*BEGIN*/{
 "代理面板跟面板用同一张证书,已一起换上": "The reseller panel shares the panel’s certificate and has switched to it too",
 "顺序里有重复或无效的上游": "The order contains a duplicate or invalid upstream",
 "要踢出哪个设备": "Which device should be signed out?",
+"登录日志的自动删除只能选 1 天、3 天、7 天、一个月或不自动删除": "Auto-delete for the sign-in log can only be 1 day, 3 days, 7 days, a month or never",
 "这个设备已经不在登录状态了": "That device is no longer signed in",
 "这是你现在用的设备;要退出请点右上角的「退出登录」": "That is the device you are using now; use Sign out at the top right to leave",
 "当前密码不对": "The current password is wrong",

@@ -623,6 +623,7 @@ func (s *Server) reapSessions() {
 				reapFails(s.apiFails, now.Unix())
 			}()
 			s.db.Where("exp < ?", now.Unix()).Delete(&model.Session{})
+			s.purgeAdminLogins(now) // 登录日志:过了保留时间的删掉(没人登录的日子也照样清)
 		})
 	}
 }

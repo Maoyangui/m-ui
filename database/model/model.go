@@ -516,7 +516,8 @@ type Session struct {
 	Via       string `json:"via"`
 }
 
-// AdminLogin 面板(管理员)的登录日志:成功和失败的都记。只留最近的 AdminLoginKeep 条。
+// AdminLogin 面板(管理员)的登录日志:成功和失败的都记。面板上不能手动删,只按设置的时间自动删(1 / 3 / 7 / 30 天或不删,
+// 默认 7 天,见 web 的 adminLoginKeepDays);另外最多只留最近的 AdminLoginKeep 条。
 // 失败的只在通过了限流那一关的才记(被挡在冷却期里的请求不进库),刷不满这张表。
 type AdminLogin struct {
 	Id   uint   `json:"id" gorm:"primaryKey;autoIncrement"`
@@ -529,8 +530,8 @@ type AdminLogin struct {
 	Note string `json:"note"` // 失败的原因:password(用户名或密码错)/ totp(两步验证码错)/ passkey(通行密钥没通过)
 }
 
-// AdminLoginKeep 登录日志留多少条。
-const AdminLoginKeep = 500
+// AdminLoginKeep 登录日志最多留多少条(条数上限:选了「不自动删除」、或者被人用大量来源刷失败登录时,表也不会无限长)。
+const AdminLoginKeep = 2000
 
 // Passkey 管理员绑定的通行密钥(WebAuthn 凭据的公钥部分;私钥在用户的设备上,面板拿不到)。
 type Passkey struct {

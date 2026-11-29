@@ -212,6 +212,75 @@ func (s *Server) handleAdminSessionKick(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": "1", "kicked": n})
 }
 
+// ---- 登录日志的保留时间 ----
+// 登录日志在面板上不能删(没有「清空」「删除」):进了面板的人抹不掉自己是怎么进来的那一条。只能选多久以后自动删除:
+// 1 / 3 / 7 / 30 天,或者不自动删除(0);没设过 = 7 天(用户 2026-11-29 定)。改这一项本身进操作审计。
+// 另有条数上限 model.AdminLoginKeep。
+const adminLoginKeepKey = "adminLoginKeepDays"
+
+var adminLoginKeepChoices = []int{1, 3, 7, 30, 0}
+
+const adminLoginKeepDefault = 7
+
+// adminLoginKeepDays 现在的保留天数;0 = 不按时间删。
+func (s *Server) adminLoginKeepDays() int {
+	v := strings.TrimSpace(s.setting(adminLoginKeepKey))
+	if v == "" {
+		return adminLoginKeepDefault
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return adminLoginKeepDefault
+	}
+	for _, c := range adminLoginKeepChoices {
+		if c == n {
+			return n
+		}
+	}
+	return adminLoginKeepDefault
+}
+
+// purgeAdminLogins 把超过保留时间的登录日志删掉(定时清理、记新日志、看日志、改保留时间时都调)。
+func (s *Server) purgeAdminLogins(now time.Time) {
+	if s.db == nil {
+		return
+	}
+	if days := s.adminLoginKeepDays(); days > 0 {
+		if err := s.db.Where("at < ?", now.Unix()-int64(days)*86400).Delete(&model.AdminLogin{}).Error; err != nil {
+			logger.Warning("清理过期的登录日志失败: ", err)
+		}
+	}
+}
+
+// handleAdminLoginsKeep POST /admin/logins/keep {days}:改登录日志多久以后自动删除(1 / 3 / 7 / 30;0 = 不自动删除)。选了就生效。
+func (s *Server) handleAdminLoginsKeep(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Days *int `json:"days"`
+	}
+	bad := errors.New("登录日志的自动删除只能选 1 天、3 天、7 天、一个月或不自动删除")
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Days == nil {
+		badRequest(w, bad)
+		return
+	}
+	ok := false
+	for _, c := range adminLoginKeepChoices {
+		if c == *req.Days {
+			ok = true
+		}
+	}
+	if !ok {
+		badRequest(w, bad)
+		return
+	}
+	if err := s.run.SetSetting(adminLoginKeepKey, strconv.Itoa(*req.Days)); err != nil {
+		badRequest(w, err)
+		return
+	}
+	s.purgeAdminLogins(time.Now())
+	s.audit(r, "admin", "logins:keep", *req.Days)
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": "1", "keepDays": *req.Days})
+}
+
 // noteLogin 记一条登录日志(成功或失败)。user 是登录用的用户名;note 是失败的原因(成功为空)。
 // 写不进去不影响登录本身;超过上限时把最老的删掉。
 func (s *Server) noteLogin(r *http.Request, user string, ok bool, via, note string) {
@@ -224,8 +293,9 @@ func (s *Server) noteLogin(r *http.Request, user string, ok bool, via, note stri
 		logger.Warning("记登录日志失败: ", err)
 		return
 	}
-	// 每记 20 条清一次:只留最近 AdminLoginKeep 条
+	// 每记 20 条清一次:过了保留时间的删掉,再只留最近 AdminLoginKeep 条
 	if row.Id%20 == 0 {
+		s.purgeAdminLogins(time.Now())
 		var cut model.AdminLogin
 		if s.db.Order("id desc").Offset(model.AdminLoginKeep).Limit(1).First(&cut).Error == nil {
 			s.db.Where("id <= ?", cut.Id).Delete(&model.AdminLogin{})
@@ -235,6 +305,11 @@ func (s *Server) noteLogin(r *http.Request, user string, ok bool, via, note stri
 
 // handleAdminLogins GET /admin/logins?limit=50&before=<id>:登录日志,新的在前。before 给上一页最后一条的 id 就是下一页。
 func (s *Server) handleAdminLogins(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet { // 只许读:登录日志没有手动删除、清空的办法
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "方法不允许"})
+		return
+	}
+	s.purgeAdminLogins(time.Now()) // 看到的一定是保留时间以内的(定时清理隔一会儿才跑一次)
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if limit <= 0 || limit > loginListMax {
 		limit = 50
@@ -251,7 +326,9 @@ func (s *Server) handleAdminLogins(w http.ResponseWriter, r *http.Request) {
 	}
 	var total int64
 	s.db.Model(&model.AdminLogin{}).Count(&total)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"logins": rows, "more": more, "total": total})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"logins": rows, "more": more, "total": total,
+		// 多久以后自动删除(0 = 不自动删除)、能选哪几档、最多留多少条:弹窗里的选择框和说明用
+		"keepDays": s.adminLoginKeepDays(), "keepChoices": adminLoginKeepChoices, "max": model.AdminLoginKeep})
 }
 
 // prevLogin 「上次登录」:不算这个会话自己那一次的、最近一次成功登录(时间、来源)。卡片上要的是「除了我这一次,最近是谁、

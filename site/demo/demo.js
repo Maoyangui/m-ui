@@ -1118,7 +1118,7 @@ S.passkeys = [
 // 46 条登录记录:自己的三台设备轮着登,中间夹着几次输错密码、验证码,和两段来自陌生地址的试探
 S.logins = Array.from({ length: 46 }, (_, i) => {
   const mine = [['203.0.113.5', DEMO_UA.chromeWin], ['198.51.100.7', DEMO_UA.safariIos], ['2001:db8:3c4d::15', DEMO_UA.firefoxMac]][i % 3];
-  const row = { id: 46 - i, at: now() - 2 * 3600 - i * 19000 - (i % 7) * 600, user: 'admin', ip: mine[0], ua: mine[1], ok: true, via: i % 3 === 1 ? 'passkey' : 'password', note: '' };
+  const row = { id: 46 - i, at: now() - 2 * 3600 - i * 12000 - (i % 7) * 600, user: 'admin', ip: mine[0], ua: mine[1], ok: true, via: i % 3 === 1 ? 'passkey' : 'password', note: '' };
   if (i % 11 === 5) return { ...row, ok: false, via: 'password', note: 'totp' };
   if (i % 9 === 4) return { ...row, ok: false, via: 'password', note: 'password' };
   if (i % 13 === 8) return { ...row, user: i % 2 ? 'root' : 'administrator', ip: '192.0.2.' + (40 + i), ua: i % 2 ? DEMO_UA.script : DEMO_UA.edgeWin, ok: false, via: 'password', note: 'password' };
@@ -1128,7 +1128,7 @@ function demoLogins(query) {
   const q = new URLSearchParams(query), before = Number(q.get('before')) || 0;
   let limit = Number(q.get('limit')) || 50; if (limit <= 0 || limit > 200) limit = 50;
   const rows = S.logins.filter(l => !before || l.id < before);
-  return { logins: clone(rows.slice(0, limit)), more: rows.length > limit, total: S.logins.length };
+  return { logins: clone(rows.slice(0, limit)), more: rows.length > limit, total: S.logins.length, keepDays: S.loginKeep ?? 7, keepChoices: [1, 3, 7, 30, 0], max: 2000 };
 }
 function demoAdminExtra(seg, method, body) {
   if (seg[1] === 'sessions' && seg[2] === 'kick') {
@@ -1140,6 +1140,13 @@ function demoAdminExtra(seg, method, body) {
     if (hit.current) throw demoErr(400, '这是你现在用的设备;要退出请点右上角的「退出登录」');
     S.sessions = S.sessions.filter(s => s.id !== id);
     return ok({ kicked: 1 });
+  }
+  if (seg[1] === 'logins' && seg[2] === 'keep') { // 登录日志多久以后自动删除:选了就保存;过了新期限的当场删掉
+    const days = Number(body && body.days);
+    if (![1, 3, 7, 30, 0].includes(days)) throw demoErr(400, '登录日志的自动删除只能选 1 天、3 天、7 天、一个月或不自动删除');
+    S.loginKeep = days;
+    if (days > 0) S.logins = S.logins.filter(l => l.at >= now() - days * 86400);
+    return ok({ keepDays: days });
   }
   if (seg[1] === 'passkey') {
     if (seg[2] === 'delete') {
@@ -1231,7 +1238,7 @@ function route(method, path, query, body) {
           const i = listByPrefix(path) ?? {};
           // 上次登录(两行:时间、来源)、已登录设备的个数、绑了两把通行密钥
           return { ...i, apiEnabled: S.apiOn !== false, totpEnabled: !!S.totpOn, totpPending: S.totpPending ? { secret: S.totpPending } : undefined,
-            prevLogin: { at: now() - 26 * 3600, ip: '198.51.100.7', via: 'passkey' }, sessions: S.sessions.length, passkeys: clone(S.passkeys), passkeyWhy: '' };
+            prevLogin: { at: now() - 26 * 3600, ip: '198.51.100.7', via: 'passkey' }, sessions: S.sessions.length, logins: S.logins.length, passkeys: clone(S.passkeys), passkeyWhy: '' };
         }
         return listByPrefix(path) ?? {};
       default: return listByPrefix(path) ?? {};

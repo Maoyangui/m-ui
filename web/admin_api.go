@@ -71,6 +71,8 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		post(func() { s.handleAdminSessionKick(w, r) })
 	case "logins": // 登录日志
 		s.handleAdminLogins(w, r)
+	case "logins/keep": // 登录日志多久以后自动删除
+		post(func() { s.handleAdminLoginsKeep(w, r) })
 	case "passkey/begin", "passkey/finish", "passkey/delete": // 通行密钥(见 passkey_api.go)
 		s.handleAdminPasskey(w, r, strings.TrimPrefix(action, "passkey/"))
 	default:
@@ -113,8 +115,9 @@ func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
 		// 域名对了,但浏览器看到的是这台的自签证书:浏览器不信任它时通行密钥用不了。只提示、不拦(证书被手动信任了的照样能用)
 		pkCert = "selfsigned"
 	}
-	var sessN int64
+	var sessN, logN int64
 	s.db.Model(&model.Session{}).Where("reseller = ? AND exp > ?", 0, time.Now().Unix()).Count(&sessN)
+	s.db.Model(&model.AdminLogin{}).Count(&logN)
 	out := map[string]interface{}{
 		"username":    admin.Username,
 		"lastLogins":  admin.LastLogins,
@@ -125,6 +128,7 @@ func (s *Server) adminInfo(w http.ResponseWriter, r *http.Request) {
 		// 上一次登录(这一次之前的那次成功登录):时间和来源分开给,卡片上各占一行;没有 = 这是第一次
 		"prevLogin": s.prevLogin(admin.Username, cur),
 		"sessions":  sessN,
+		"logins":    logN, // 登录日志现在有几条(卡片上「登录日志」那一行写着)
 		// 通行密钥:已经绑的;这次访问下能不能用(不能时 passkeyWhy 是原因:http / ip)
 		"passkeys":   s.passkeyList(admin.Id),
 		"passkeyWhy": pkWhy,
