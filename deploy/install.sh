@@ -295,6 +295,7 @@ if [ -z "$SRC" ] || [ "$SRC" = "latest" ] || [[ "$SRC" == v[0-9]* ]]; then
 fi
 
 if [ "$DRY" = 1 ]; then
+  if [ "$FRESH" = 1 ]; then echo "安装 m-ui${TAG:+ $TAG}${ARCH:+ ($ARCH)}"; else echo "升级 m-ui${TAG:+ $TAG}${ARCH:+ ($ARCH)}"; fi
   echo "[dry-run] 计划:"
   echo "  来源:$SRC"
   [ -n "${SUMS:-}" ] && echo "  校验:$SUMS(SHA256 不一致则中止)"
