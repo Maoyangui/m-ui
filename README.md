@@ -2,12 +2,13 @@
 <h1 align="center">m-ui</h1>
 <p align="center">内嵌 <a href="https://github.com/SagerNet/sing-box">sing-box</a> 的控制面,面向自托管与多服务器部署 · 一个 Go 二进制 · 线路代替 inbound/outbound/route · 每次应用先干跑、失败即回滚 · 一台主机管所有副机</p>
 <p align="center"><sub>m-ui · <a href="https://github.com/Maoyangui">Maoyangui</a> 的 sing-box 面板 · Go · Linux · GPL-3.0 —— 与其它同名 “m-ui” 项目无关</sub></p>
-<p align="center"><b>中文</b> · <a href="README.en.md">English</a> · <a href="https://maoyangui.github.io/m-ui/zh/">文档站</a> · <a href="https://maoyangui.github.io/m-ui/demo/">在线演示</a> · <a href="#架构">架构</a> · <a href="https://github.com/Maoyangui/m-ui/releases">下载</a></p>
+<p align="center"><b>中文</b> · <a href="README.en.md">English</a> · <a href="https://help.godusevpn.org/zh.html">帮助站</a> · <a href="https://maoyangui.github.io/m-ui/zh/">文档站</a> · <a href="https://maoyangui.github.io/m-ui/demo/">在线演示</a> · <a href="#架构">架构</a> · <a href="https://github.com/Maoyangui/m-ui/releases">下载</a></p>
 <p align="center">
   <a href="https://github.com/Maoyangui/m-ui/actions/workflows/ci.yml"><img src="https://github.com/Maoyangui/m-ui/actions/workflows/ci.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/Maoyangui/m-ui/actions/workflows/install-test.yml"><img src="https://github.com/Maoyangui/m-ui/actions/workflows/install-test.yml/badge.svg" alt="install smoke test"></a>
   <a href="https://github.com/Maoyangui/m-ui/releases/latest"><img src="https://img.shields.io/github/v/release/Maoyangui/m-ui?label=release" alt="latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Maoyangui/m-ui" alt="GPL-3.0"></a>
+  <a href="https://help.godusevpn.org/zh.html"><img src="https://godusevpn.org/api/support/help-badge?lang=zh" alt="帮助文档" height="20"></a>
 </p>
 
 ---
@@ -18,7 +19,9 @@
 bash <(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh)
 ```
 
-装完打开 `http://<服务器IP>:2053/app/`,默认账号 `admin / admin`(登录后到「管理员」页改掉)。**没有域名也能用**:概览页的「开始使用」三步 —— 改密码 → 一键建线路(默认 VLESS + Reality,不用证书)→ 建用户、发订阅,几分钟就有一条能用的线路。详见 [安装](#安装) 与 [快速上手](#快速上手)。
+装完按屏幕上打印的地址打开面板(一路回车装的是 `https://<服务器IP>:2053/app/`,账号 `admin / admin`,登录后到「管理员」页改掉)。没有域名时面板用自签证书,浏览器第一次打开会提示「不安全」—— 那是自签证书的正常现象,连接照样加密,点「高级」→「继续前往」即可。**没有域名也能用**:概览页的「开始使用」三步 —— 改密码 → 一键建线路(默认 VLESS + Reality,不用证书)→ 建用户、发订阅,几分钟就有一条能用的线路。详见 [安装](#安装) 与 [快速上手](#快速上手)。
+
+**第一次用?** 先打开 [帮助站](https://help.godusevpn.org/zh.html):这是什么、怎么装、怎么建第一条线路、怎么把订阅发出去,一步步写在那里;用的时候遇到问题,也先到那里按症状查。
 
 **先看看再装?** [在线演示](https://maoyangui.github.io/m-ui/demo/) 就是真实的面板界面跑在示例数据上:不用登录、没有后端,随便点,刷新即恢复。安装命令后面加 `--dry-run` 可以先看它会写哪些文件。
 
@@ -190,7 +193,29 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/i
 curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh | sudo bash
 ```
 
-脚本会自动识别架构,从 GitHub Releases 下载最新版,装到 `/usr/local/bin/m-ui`,数据放在 `/etc/m-ui/`,并注册 `m-ui.service` 开机自启。安装结束会打印面板地址与默认账号。
+脚本会自动识别架构,从 GitHub Releases 下载最新版,装到 `/usr/local/bin/m-ui`,数据放在 `/etc/m-ui/`,并注册 `m-ui.service` 开机自启。
+
+首次安装时脚本会问几件事(都只认键盘上真的敲进来的回答,没人回答就一直等,不会自己跳过):
+
+- **管理员用户名、密码**:直接回车 = 默认的 `admin` / `admin`(登录后面板会一直提醒修改)。密码输入时不显示,要输两遍。
+- **域名**:直接回车 = 用服务器自签证书(没有域名也能用);填了域名就先核对它是不是解析到这台、80 端口空不空,然后在启动后用 Let's Encrypt 签一张正式证书,
+  线路、面板、代理面板、订阅都用它(以后可以在面板的证书页改)。签不下来会说明原因,面板仍用自签证书照常能进。
+- **系统防火墙**:检测到系统防火墙(ufw / firewalld 等)在拦端口时,问要不要放开。
+
+所以新装的面板一上来就是 **HTTPS**。自签证书不用于订阅端口(客户端拉订阅时会校验证书,自签的一律更新失败),订阅默认走 HTTP,签了正式证书后才是 HTTPS。
+安装结束会打印面板地址、用的是哪种证书、用户名。再跑一次安装脚本 = 升级,不再提问,账号、证书都不动。
+
+用 `curl … | sudo bash` 这种管道形式时,有的系统上 sudo 不把键盘输入传给脚本:脚本开头会先请你按一次回车,收不到就中止(这时什么都还没装),
+换成上面第一种写法,或者用参数把答案给全。不想被问(自动化部署、cloud-init)就加 `--yes`,没给的都按默认:
+
+```bash
+bash install.sh --yes                                         # 全部默认:admin / admin、自签证书
+bash install.sh --yes --admin-user boss --admin-pass '密码' --domain panel.example.com --email me@example.com   # 账号、域名直接给,其余默认
+bash install.sh --self-signed                                 # 不问域名,直接自签
+bash install.sh --http                                        # 不要 HTTPS(面板走 http,和 0.8.2 以前一样)
+```
+
+也可以用环境变量 `MUI_ADMIN_USER`、`MUI_ADMIN_PASS`、`MUI_DOMAIN`、`MUI_EMAIL` 给(密码放环境变量里,不会出现在进程列表里)。
 
 指定版本或离线安装:
 
@@ -204,10 +229,13 @@ bash install.sh https://.../m-ui-linux-arm64.tar.gz   # 任意下载地址
 
 ### 首次登录
 
-- 面板地址:`http://<服务器IP>:2053/app/`
-- 默认账号:`admin` / `admin`
+- 面板地址:`https://<服务器IP>:2053/app/`(安装时填了域名并签成功的,用域名)
+- 账号:安装时设的;一路回车的是 `admin` / `admin`
 
-登录后顶部会一直提示修改默认密码,请到 **管理员** 页立即修改。改端口、路径、账号也可以在 SSH 里执行 `m-ui` 用菜单完成。
+用的是自签证书时,浏览器第一次打开会提示「不安全」(或「您的连接不是私密连接」),点「高级」→「继续前往」即可:浏览器只认证书机构签发的证书,不认识签发者才提示,连接照样是加密的,不是面板或服务器有问题;登录框下面也写着同样的说明。想核对是不是自己这台,SSH 执行 `m-ui`,顶上写着这张证书 SHA-256 指纹的开头。有域名后在证书页签一张正式证书,就不再提示。
+还是默认密码的话,登录后顶部会一直提示修改,请到 **管理员** 页立即修改。改端口、路径、账号也可以在 SSH 里执行 `m-ui` 用菜单完成。
+
+面板里右上角的 **帮助说明** 打开的是帮助站 <https://help.godusevpn.org/>(0.8.3 起不再随面板内嵌,源文件在仓库的 [help-site/](help-site/))。
 
 ### 升级
 
@@ -216,6 +244,10 @@ m-ui update     # 或者进 m-ui 菜单选「更新到最新版」
 ```
 
 或重新执行一键安装脚本。升级只替换二进制并重启,数据库、证书、备份都不动。v0.8.1 起更新包带发布者的签名:面板里的一键更新、`m-ui update` 和安装脚本都先验签,验不过就不装,正在跑的程序不动;从更早的版本升上来不用做任何准备。
+
+升级到 v0.8.3:原有面板的协议不变(原来是 HTTP 的还是 HTTP,要 HTTPS 就在证书页签一张或自签一张并用到面板);
+副机升到 0.8.3 之后,才能在主机的服务器页给它「检查更新 / 立即更新」和单独设 Reality 握手目标(更早的版本没有这两个接口,页面上会写明要先升级);
+面板建的 WARP 上游会自动改成只走 TCP(官方 WARP 的本地代理本来就不收 UDP,对用户没有变化,只是不再产生成堆的拒绝日志)。
 
 有副机时**先升副机,再升主机**:主机用到新功能后,版本不够的副机会整份拒收同步、按旧配置继续服务,直到它升级;主机容灾的备用比主机旧时保留名次,但收不到新的数据副本。面板、代理面板或外部 API 挂在反向代理(Nginx、Caddy 等)后面的:v0.7.17 起外部 API 令牌错 10 次会暂停这个来源 5 分钟(面板登录本来就有),不设的话所有请求的来源都是反代自己,一个人连错就把大家一起挡住,升级后到 设置 → 面板 → **受信任的反向代理** 填上反代的地址(同机反代填 `127.0.0.1, ::1`,见 [docs/API.md](docs/API.md))。升级到 v0.7.17 后**主机容灾默认关闭**,要用就在主机的 设置 → 主机容灾 里打开(见[主机容灾与设为主机](#主机容灾与设为主机));不打开时一切照旧。另外 v0.7.17 起 sing-box 订阅也按线路出测速组,外部订阅里和线路同名的节点改叫「X 2」,客户端里选着它的用户要重新选一次(见[外部节点](#外部节点))。
 
@@ -579,7 +611,7 @@ m-ui import -from /path/to/旧面板.db -to /etc/m-ui/m-ui.db -users-only && sys
 
 **纯 IPv6 的机器能用吗?** 能:面板、订阅、线路都监听 IPv6,订阅自动给 IPv6 地址(云厂商的安全组要单独放行 IPv6 来源 `::/0`)。有三处受限:GitHub 不支持 IPv6,检查更新与一键更新要先在运维页装 WARP(装好后自动经它下载),或手动上传安装包;一键安装不一样 —— 那时还没有面板可以装 WARP,脚本本身(raw.githubusercontent.com)和它下载的安装包又都在 GitHub 上,直接跑会失败:在能上 GitHub 的电脑上下好 `install.sh` 和对应架构的 `m-ui-linux-amd64.tar.gz`(或 arm64),传到这台后执行 `bash install.sh ./m-ui-linux-amd64.tar.gz`(本地文件不经 GitHub 取校验清单,也不验签;要核对见上面[一键安装](#一键安装推荐)里的 `--verify-sums`),或者先给系统配好能出 IPv4 的出口(如 NAT64 / DNS64)再跑;直连出口打不开只有 IPv4 的网站,线路上游选 WARP 才能访问全网(客户端常用的远程 DNS 如 1.1.1.1、8.8.8.8、9.9.9.9、223.5.5.5,面板会在直连线路上自动改连它们的 IPv6 地址,解析不受影响);大陆连通检测只测 IPv4(纯 IPv6 的服务器这一项记"无可测端口":灰色、不告警,原因写在小字里;线路走中转、订阅给域名时也一样,只有它的域名能解析到 IPv4 时才测那个 IPv4),IPv6 入站另有一项检测(从境外测点测)。设备数按地址族分别计:IPv4 地址数与 IPv6 /64 数各自不超过上限(IPv6 下同一宽带里的设备同在一个 /64,和 IPv4 下同一路由器后面算一台一样),在线设备数显示两者较大的那个,同一台双栈设备不会被算成两台。
 
-**没有域名能用吗?** 可以。证书页生成自签证书填 IP,订阅自动带允许不安全;有域名后再签正式证书,用户刷新订阅即可。
+**没有域名能用吗?** 可以。0.8.3 起安装时一路回车就用自签证书(线路和面板都用它,订阅走 HTTP),订阅里的节点自动带允许不安全;从旧版本升级上来的,在证书页生成自签证书填 IP。有域名后再签正式证书,用户刷新订阅即可。
 
 **改了端口 / 监听地址,页面没跳过去?** 主面板保存后一两秒就在原地换好监听,浏览器等新地址能连上就跳过去;一直跳不过去,多半是防火墙(安全组)没放行新端口、证书不受信任,或者域名还没指向这台。副机的面板端口、证书改了不会自动换(主机连它用的就是这个地址):先到主机服务器页改好 API 地址,再在副机设置页页头点「重启 m-ui」,或 SSH 执行 `m-ui restart`。证书续期也不需要重启,数据面也不需要:sing-box 监听证书文件变化自动换,连接不断。端口在保存时就会校验(1-65535、三个服务不能撞),填错当场报错,不会等到重启才发现面板起不来。
 

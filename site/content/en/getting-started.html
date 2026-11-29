@@ -4,20 +4,24 @@
   <p class="lead">One command installs the panel and the embedded sing-box core as a systemd service. Five minutes later a user can import a subscription.</p>
   <nav class="toc"><a href="#install">Install</a><a href="#login">First login</a><a href="#cert">Certificate</a><a href="#line">Line</a><a href="#user">User</a><a href="#sub">Subscription</a><a href="#tested">Tested</a><a href="#upgrade">Upgrade</a><a href="#uninstall">Uninstall</a></nav>
 
+  <p class="helpline">For finer step-by-step instructions and troubleshooting by symptom, see the <a href="https://help.godusevpn.org/en.html" rel="noopener">help site</a> <a href="https://help.godusevpn.org/en.html" rel="noopener"><img src="https://godusevpn.org/api/support/help-badge?lang=en" alt="" width="162" height="20" loading="lazy"></a></p>
+
   <h2 id="install">1. Install</h2>
   <p>Any systemd Linux on amd64 or arm64 (Debian 11+ / Ubuntu 20.04+ recommended), as root:</p>
   <pre><code>bash &lt;(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh)</code></pre>
   <p>The script downloads the latest release, checks the publisher's signature on <code>SHA256SUMS</code> (since v0.8.1; this needs OpenSSH 8.1+ or OpenSSL 3+ on the system — without either it says so and does only the next step), verifies the download against that list, installs <code>/usr/local/bin/m-ui</code>, creates the systemd service and starts it. The database lives in <code>/etc/m-ui/m-ui.db</code>. Nothing else is installed — no Docker, no Node, no external database.</p>
+  <p>On a fresh install the script first asks two things, and you can press Enter at both: the <b>admin username and password</b> (Enter = the default <code>admin</code> / <code>admin</code>) and a <b>domain</b> (Enter = a self-signed certificate, which works without a domain; with a domain a real certificate is issued and used for lines, the panel and subscriptions). So a new panel is on HTTPS from the start. For unattended installs (cloud-init, scripts) add <code>--yes</code>, or pass the answers with <code>--admin-user</code>, <code>--admin-pass</code> and <code>--domain</code>.</p>
   <p>On a fresh install, if the server's own firewall (ufw, firewalld, or iptables rules shipped with the image) blocks incoming connections, the script asks once whether to open it: press Enter to open it (the old rules are backed up first; <code>m-ui firewall undo</code> restores them any time), or type n to keep it — m-ui then allows the ports it uses there automatically. <code>--keep-firewall</code> keeps it without asking, <code>--open-firewall</code> opens it without asking; with no terminal to ask (cloud-init and the like) it opens it. Your cloud provider's security group is not affected: allow the ports there as before. Upgrades neither ask nor change anything.</p>
   <p>Not sure yet? Append <code>--dry-run</code> to the same command: it prints what would be installed where, which files it writes and the default ports, and changes nothing.</p>
   <div class="note">Coming from a legacy panel? Run the installer with <code>--import /path/to/old.db</code> to bring lines, upstreams, users and settings across in one go — ports, credentials and the subscription path are kept, so existing clients keep connecting without a refresh. To move only users onto lines you already rebuilt, use <b>Users → Import from legacy panel</b>.</div>
 
   <h2 id="login">2. First login</h2>
   <ul>
-    <li>Panel: <code>http://&lt;server-ip&gt;:2053/app/</code></li>
-    <li>Default account: <code>admin</code> / <code>admin</code></li>
+    <li>Panel: <code>https://&lt;server-ip&gt;:2053/app/</code> (use the address printed at the end of the installation; the domain if you gave one and issuance succeeded)</li>
+    <li>Account: the one you set during installation; <code>admin</code> / <code>admin</code> if you just pressed Enter</li>
   </ul>
-  <p>A banner stays at the top until the default password is changed — do that on the <b>Admin</b> page first. Port, path and credentials can also be changed later from the SSH menu (<code>m-ui</code>). The UI is available in English and Chinese; switch at the bottom of the sidebar. <b>Help</b> in the top-right corner opens the built-in manual at the chapter for the current page — look there first when you are unsure what a field means.</p>
+  <p>Without a domain the panel uses a self-signed certificate, so the browser warns the first time ("Not secure"). That is normal for a self-signed certificate: the browser warns about an issuer it does not know, the connection is still encrypted, and nothing is wrong with the panel or the server. Choose "Advanced" → "Proceed"; the sign-in box says the same. Once you have a domain, issue a real certificate on the Certificate page and the warning goes away.</p>
+  <p>A banner stays at the top until the default password is changed — do that on the <b>Admin</b> page first. Port, path and credentials can also be changed later from the SSH menu (<code>m-ui</code>). The UI is available in English and Chinese; switch at the bottom of the sidebar. <b>Help</b> in the top-right corner opens the <a href="https://help.godusevpn.org/en.html" rel="noopener">help site</a> at the chapter for the current page: how each feature works and how to troubleshoot are all there, so look there first when you are unsure what a field means.</p>
 
   <h2 id="cert">3. Certificate</h2>
   <p>Most protocols need TLS. You have two equally supported options:</p>

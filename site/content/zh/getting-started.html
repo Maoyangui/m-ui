@@ -4,20 +4,24 @@
   <p class="lead">一条命令把面板和内嵌的 sing-box 装成 systemd 服务。五分钟后,第一个用户就能导入订阅。</p>
   <nav class="toc"><a href="#install">安装</a><a href="#login">首次登录</a><a href="#cert">证书</a><a href="#line">线路</a><a href="#user">用户</a><a href="#sub">订阅</a><a href="#tested">自动测试</a><a href="#upgrade">升级</a><a href="#uninstall">卸载</a></nav>
 
+  <p class="helpline">要更细的图文步骤和按症状排错,看 <a href="https://help.godusevpn.org/zh.html" rel="noopener">帮助站</a> <a href="https://help.godusevpn.org/zh.html" rel="noopener"><img src="https://godusevpn.org/api/support/help-badge?lang=zh" alt="" width="135" height="20" loading="lazy"></a></p>
+
   <h2 id="install">1. 安装</h2>
   <p>任何带 systemd 的 Linux,amd64 或 arm64(推荐 Debian 11+ / Ubuntu 20.04+),root 运行:</p>
   <pre><code>bash &lt;(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh)</code></pre>
   <p>脚本下载最新 Release,先验 <code>SHA256SUMS</code> 上发布者的签名(v0.8.1 起;系统要有 OpenSSH 8.1+ 或 OpenSSL 3+,没有就只做下一步并提示),再用它校验下载的文件,装到 <code>/usr/local/bin/m-ui</code>,创建 systemd 服务并启动。数据库在 <code>/etc/m-ui/m-ui.db</code>。除此之外什么都不装 —— 没有 Docker、没有 Node、没有外部数据库。</p>
+  <p>全新安装时脚本会先问两件事,都可以直接回车:<b>管理员用户名、密码</b>(回车 = 默认的 <code>admin</code> / <code>admin</code>)和<b>域名</b>(回车 = 用自签证书,没有域名也能用;填了域名就给它签一张正式证书,线路、面板、订阅都用它)。所以新装的面板一上来就是 HTTPS。不想被问(cloud-init、脚本里装)就加 <code>--yes</code>,或者用 <code>--admin-user</code>、<code>--admin-pass</code>、<code>--domain</code> 把答案直接给上。</p>
   <p>全新安装时,如果服务器自带的防火墙(ufw、firewalld,或镜像里带的 iptables 规则)在拦入站,脚本会问一句要不要放开:直接回车就是放开(改之前先备份,之后随时 <code>m-ui firewall undo</code> 恢复),输入 n 保留 —— 保留的话 m-ui 会在它那里自动放行自己用到的端口。加 <code>--keep-firewall</code> 不问、保留,加 <code>--open-firewall</code> 不问、直接放开;没有终端可问时(cloud-init 之类)按放开算。云厂商控制台里的安全组不受影响,端口还是要在那里放行。升级不问也不动。</p>
   <p>还没想好?同一条命令后面加 <code>--dry-run</code>:打印会装到哪、写哪些文件、默认端口,什么都不改。</p>
   <div class="note">从旧面板过来?安装时加 <code>--import /path/to/旧面板.db</code>,线路、上游、用户、设置一次带过来 —— 端口、凭据、订阅路径都保留,既有客户端不用刷新订阅就能继续连。线路已经在 m-ui 上重建好、只想搬用户,用 <b>用户 → 从旧面板导入</b>。</div>
 
   <h2 id="login">2. 首次登录</h2>
   <ul>
-    <li>面板地址:<code>http://&lt;服务器IP&gt;:2053/app/</code></li>
-    <li>默认账号:<code>admin</code> / <code>admin</code></li>
+    <li>面板地址:<code>https://&lt;服务器IP&gt;:2053/app/</code>(以安装结束时打印的为准;填了域名并签成功的用域名)</li>
+    <li>账号:安装时设的;一路回车的是 <code>admin</code> / <code>admin</code></li>
   </ul>
-  <p>顶部会一直提示,直到你把默认密码改掉 —— 先去 <b>管理员</b> 页改。端口、路径、账号以后也可以在 SSH 里执行 <code>m-ui</code> 用菜单改。界面有中英文,侧栏底部切换。右上角的「帮助说明」打开内嵌的使用说明,定位到当前页面那一章,不知道某一项怎么填时先看它。</p>
+  <p>没有域名时面板用的是自签证书,浏览器第一次打开会提示「不安全」。这是自签证书的正常现象:浏览器不认识签发者才提示,连接照样是加密的,不是面板或服务器有问题 —— 点「高级」→「继续前往」即可,登录框下面也写着同样的说明。有域名后在证书页签一张正式证书,就不再提示。</p>
+  <p>顶部会一直提示,直到你把默认密码改掉 —— 先去 <b>管理员</b> 页改。端口、路径、账号以后也可以在 SSH 里执行 <code>m-ui</code> 用菜单改。界面有中英文,侧栏底部切换。右上角的「帮助说明」打开 <a href="https://help.godusevpn.org/zh.html" rel="noopener">帮助站</a>,定位到当前页面那一章:每个功能怎么用、遇到问题怎么查都在那里,不知道某一项怎么填时先看它。</p>
 
   <h2 id="cert">3. 证书</h2>
   <p>大多数协议需要 TLS。两条路都是完整支持的:</p>

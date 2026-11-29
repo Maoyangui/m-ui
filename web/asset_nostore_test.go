@@ -29,7 +29,7 @@ func TestAssetsNoStoreAndGzip(t *testing.T) {
 		return w
 	}
 	gz := map[string]string{"Accept-Encoding": "gzip, deflate, br"}
-	for path, file := range map[string]string{"/app/style.css": "style.css", "/app/": "index.html", "/app/help/zh.html": "help/zh.html"} {
+	for path, file := range map[string]string{"/app/style.css": "style.css", "/app/": "index.html"} {
 		want, err := fs.ReadFile(sub, file)
 		if err != nil {
 			t.Fatal(err)

@@ -21,6 +21,9 @@ const (
 	RepoPath = "Maoyangui/m-ui"                     // GitHub 仓库 owner/name;换仓库改这里(deploy/install.sh 的 REPO 与 go.mod 模块路径另改)
 	Repo     = "https://github.com/" + RepoPath
 	Site     = "https://maoyangui.github.io/m-ui/" // 文档 / 介绍站(GitHub Pages)
+	// HelpURL 帮助说明站(仓库里的 help-site/,部署在 Cloudflare Pages):面板的「帮助说明」打开它。
+	// 换地址时前端 web/assets/js/app.js 的 HELP_BASE、web/assets/index.html 里两个初始链接一起改(测试会核对)。
+	HelpURL = "https://help.godusevpn.org/"
 	// DonateTopic 功德箱留名用的 ntfy 主题(公开的,只有点"留名"时才发;到账与否由 deploy/donors 核对)
 	DonateTopic = "m-ui-gongde-c7e2d14f"
 	// PingURL 统计运行中的面板数:每天下载一次这个空文件,GitHub 的下载计数涨多少就是多少台(见 runner/ping.go)

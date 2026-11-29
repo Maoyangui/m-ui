@@ -55,7 +55,8 @@ const win = { addEventListener() {}, removeEventListener() {}, matchMedia: () =>
 const define = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
 define('window', win);
 define('matchMedia', win.matchMedia);
-define('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
+let stored = {}; // 面板里存的设置(主题);每个用例自己填
+define('localStorage', { getItem: (k) => stored[k] ?? null, setItem() {}, removeItem() {} });
 define('location', { hash: '', pathname: '/dl/', search: '', origin: 'http://x', reload() {} });
 define('history', { replaceState() {}, pushState() {} });
 define('requestAnimationFrame', (fn) => setTimeout(fn, 0));
@@ -76,8 +77,10 @@ globalThis.fetch = async (url) => {
 const flush = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 
 let seq = 0;
-async function openPanel(lang, body) {
+async function openPanel(lang, body, saved = {}) {
   els = {};
+  stored = saved;
+  delete docEl.dataset.theme;
   unauthorized = body;
   // 先定语言(i18n 的桩全程只有一份),再加载一份新的 app.js:模块顶层就会去取 status,401 后停在登录页
   (await import(pathToFileURL(path.join(dir, 'i18n.js')).href)).setLang(lang);
@@ -89,15 +92,40 @@ async function openPanel(lang, body) {
 test('代理面板的登录页(还没登录):帮助说明打开代理视图,定位到「第一次登录与设密码」', async () => {
   const a = await openPanel('zh', { error: '未登录', scope: 'reseller' });
   assert.equal(els.login.hidden, false, '应停在登录页');
-  assert.equal(a.href, 'help/zh.html?view=reseller#rs-login');
+  assert.equal(a.href, 'https://help.godusevpn.org/zh.html?view=reseller#rs-login');
 });
 
 test('主面板的登录页:管理员视图,定位到「第一次登录」', async () => {
   const a = await openPanel('zh', { error: '未登录' });
-  assert.equal(a.href, 'help/zh.html#first-login');
+  assert.equal(a.href, 'https://help.godusevpn.org/zh.html#first-login');
 });
 
 test('英文界面的代理面板登录页打开英文帮助的代理视图', async () => {
   const a = await openPanel('en', { error: '未登录', scope: 'reseller' });
-  assert.equal(a.href, 'help/en.html?view=reseller#rs-login');
+  assert.equal(a.href, 'https://help.godusevpn.org/en.html?view=reseller#rs-login');
+});
+
+// 帮助站在另一个域名下,读不到面板里选的主题:选了浅色 / 深色就带在链接上;跟随系统的不带
+test('面板选了深色 / 浅色:帮助说明的链接带上主题;跟随系统时不带', async () => {
+  let a = await openPanel('zh', { error: '未登录' }, { 'm-ui-theme': 'dark' });
+  assert.equal(a.href, 'https://help.godusevpn.org/zh.html?theme=dark#first-login');
+  a = await openPanel('en', { error: '未登录', scope: 'reseller' }, { 'm-ui-theme': 'light' });
+  assert.equal(a.href, 'https://help.godusevpn.org/en.html?view=reseller&theme=light#rs-login');
+  a = await openPanel('zh', { error: '未登录' }, { 'm-ui-theme': 'auto' });
+  assert.equal(a.href, 'https://help.godusevpn.org/zh.html#first-login');
+  a = await openPanel('zh', { error: '未登录' }, { 'm-ui-theme': 'javascript:1' });
+  assert.equal(a.href, 'https://help.godusevpn.org/zh.html#first-login', '别的值不带');
+});
+
+// 新装的面板默认用自签证书,浏览器会提示「不安全」:服务端在 401 里说了「这次看到的是自签证书」,登录框下面才出现说明
+test('登录页的自签证书说明:服务端说了才出现;代理面板用不提「证书页」的那一句', async () => {
+  await openPanel('zh', { error: '未登录' });
+  assert.equal(els['login-tls'].hidden, true, '没说是自签证书:不出');
+  await openPanel('zh', { error: '未登录', selfSigned: true });
+  assert.equal(els['login-tls'].hidden, false, '自签证书:出现');
+  assert.equal(els['login-tls-sum'].textContent, 'login.tls.sum');
+  assert.equal(els['login-tls-body'].textContent, 'login.tls.body');
+  await openPanel('en', { error: '未登录', scope: 'reseller', selfSigned: true });
+  assert.equal(els['login-tls'].hidden, false);
+  assert.equal(els['login-tls-body'].textContent, 'login.tls.bodyRs', '代理改不了证书,不写去证书页');
 });

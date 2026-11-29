@@ -169,6 +169,7 @@ func (s *Server) resellerStatus(r *http.Request, rid uint) map[string]interface{
 	sess := s.sessionOf(r)
 	return map[string]interface{}{
 		"scope":           "reseller",
+		"selfSigned":      s.loginSelfSigned(r, true), // 退出登录后回到登录页时用(见 login_tls_note.go)
 		"reseller":        rs.Name,
 		"mustSetPassword": sess.pending,
 		"totpEnabled":     rs.TotpEnabled,

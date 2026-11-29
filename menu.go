@@ -228,12 +228,14 @@ func printPanelInfo(dbPath string) {
 	// 面板走的是自签证书:浏览器第一次打开会拦一下,把话说在前面,并给出指纹(想核对的人对一下开头几段就行)
 	if cf := s["webCertFile"]; cf != "" && s["webKeyFile"] != "" {
 		if info := acme.Info(cf); info.Exists && info.SelfSigned {
+			// 结论用黄色(要让人看见),解释用灰色:不懂的人看到浏览器的红色警告,容易以为是面板出了问题
 			fmt.Println()
-			fmt.Println(colorGray + "  面板用的是自签证书:浏览器第一次打开会提示「不安全」,点「高级」→「继续前往」即可。" + colorReset)
+			fmt.Println(colorYellow + "  浏览器第一次打开会提示「不安全 / 您的连接不是私密连接」,这是正常的,点「高级」→「继续前往」即可。" + colorReset)
+			fmt.Println(colorGray + "  原因:没有域名时面板用的是这台服务器自己签的证书,浏览器不认识签发者才提示;连接照样是加密的,不是面板或服务器有问题。" + colorReset)
 			if fp := fingerprintHead(info.SHA256); fp != "" {
-				fmt.Println(colorGray + "  想核对的话:浏览器里这张证书的 SHA-256 指纹应以 " + fp + " 开头。" + colorReset)
+				fmt.Println(colorGray + "  想核对是不是这台:浏览器里这张证书的 SHA-256 指纹应以 " + fp + " 开头。" + colorReset)
 			}
-			fmt.Println(colorGray + "  有域名可以在面板「证书」页签一张正式证书,就不再提示。" + colorReset)
+			fmt.Println(colorGray + "  有域名后在面板「证书」页签一张正式证书,就不再提示。" + colorReset)
 		}
 	}
 	fmt.Println()

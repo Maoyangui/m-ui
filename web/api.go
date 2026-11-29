@@ -120,6 +120,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	status["certDaysLeft"] = ci.DaysLeft
 	status["tgEnabled"] = s.run.Notifier().Enabled()
 	status["defaultPassword"] = s.setting("adminDefault") == "true"
+	status["selfSigned"] = s.loginSelfSigned(r, false) // 这次打开面板时浏览器看到的是自签证书:退出登录后登录页照样写说明(见 login_tls_note.go)
 	status["panelTLS"] = s.setting("webCertFile") != ""
 	status["subTLS"] = s.setting("subCertFile") != ""
 	status["subPort"] = s.settingInt("subPort", 2056)

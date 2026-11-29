@@ -122,6 +122,8 @@ const PAGE_DATA = {
 
 // ---- 登录 ----
 let needTotp = false; // 服务端要求过两步验证码后,登录框一直显示验证码栏
+// 这次打开面板时浏览器看到的是这台的自签证书(服务端在 status 和 401 里都说):登录框下面写一句,免得人看到浏览器的「不安全」以为面板有问题
+let loginSelfSigned = false;
 function showLogin() {
   document.getElementById('app').hidden = true;
   document.documentElement.lang = getLang() === 'zh' ? 'zh-CN' : 'en';
@@ -135,6 +137,10 @@ function showLogin() {
   supportLink(document.getElementById('login-support'));
   helpLink(document.getElementById('login-help'), 'login');
   document.getElementById('login-code-wrap').hidden = !needTotp;
+  if ((state.status || {}).selfSigned !== undefined) loginSelfSigned = !!state.status.selfSigned;
+  document.getElementById('login-tls').hidden = !loginSelfSigned;
+  document.getElementById('login-tls-sum').textContent = t('login.tls.sum');
+  document.getElementById('login-tls-body').textContent = t(panelScope === 'reseller' ? 'login.tls.bodyRs' : 'login.tls.body');
   setTimeout(focusLogin, 50);
   syncPasskeyLogin();
 }
@@ -173,7 +179,7 @@ function focusLogin() {
 }
 // 401 时回到登录页。代理面板的 401 带 scope: 'reseller'(web/reseller_panel.go):还没登录、没有 status 时,
 // 登录页靠它认出这是代理面板,「帮助说明」打开代理视图
-setUnauthorizedHandler(d => { if (d && d.scope) panelScope = d.scope; showLogin(); });
+setUnauthorizedHandler(d => { if (d && d.scope) panelScope = d.scope; if (d) loginSelfSigned = !!d.selfSigned; showLogin(); });
 
 document.getElementById('login-form').addEventListener('submit', async ev => {
   ev.preventDefault();
@@ -224,9 +230,11 @@ function supportLink(a) {
   a.href = 'support?lang=' + getLang();
 }
 
-// "帮助说明"按钮:新标签页打开内嵌的帮助页(help/zh.html、help/en.html,跟面板同一个语言),并定位到当前页面对应的章节。
-// 代理面板带上 view=reseller:帮助页只留代理用得上的章节。帮助页和面板其它前端文件一样只在面板路径下提供,用相对地址,
-// 改了面板路径也照样打开。键是页面名(login 是登录页),值是帮助页里的章节 id(两种语言一致,web/help_test.go 会核对)。
+// "帮助说明"按钮:新标签页打开帮助站(HELP_BASE 下的 zh.html、en.html,跟面板同一个语言),并定位到当前页面对应的章节。
+// 代理面板带上 view=reseller:帮助页只留代理用得上的章节。帮助页 0.8.3 起不再随面板内嵌(源文件在仓库的 help-site/):
+// 说明可以随时更新,不用等面板发版。键是页面名(login 是登录页),值是帮助页里的章节 id(两种语言一致,web/help_test.go 会核对)。
+// HELP_BASE 要和后端的 brand.HelpURL 一致(web/help_test.go 会核对)。
+export const HELP_BASE = 'https://help.godusevpn.org/';
 const HELP_ANCHOR = {
   login: 'first-login', dashboard: 'start', lines: 'lines', subnodes: 'subnodes', upstreams: 'upstreams', exts: 'exts', users: 'users', resellers: 'resellers',
   plans: 'plans', rules: 'rules', nodes: 'nodes', cert: 'cert', backup: 'backup', ops: 'ops', fw: 'fw', logs: 'logs',
@@ -242,7 +250,10 @@ function helpLink(a, page) {
   if ((state.status || {}).scope) panelScope = state.status.scope;
   const rs = panelScope === 'reseller';
   const anchor = (rs ? HELP_ANCHOR_RESELLER : HELP_ANCHOR)[page] || '';
-  a.href = `help/${getLang() === 'zh' ? 'zh' : 'en'}.html${rs ? '?view=reseller' : ''}${anchor ? '#' + anchor : ''}`;
+  // 帮助站在另一个域名下,读不到这里选的主题:选了浅色 / 深色就带过去(跟随系统的不带,帮助页自己跟系统)
+  const theme = document.documentElement.dataset.theme;
+  const query = [rs ? 'view=reseller' : '', theme === 'light' || theme === 'dark' ? 'theme=' + theme : ''].filter(Boolean).join('&');
+  a.href = `${HELP_BASE}${getLang() === 'zh' ? 'zh' : 'en'}.html${query ? '?' + query : ''}${anchor ? '#' + anchor : ''}`;
   if (a.dataset.lang !== getLang()) { // 文字只在换语言时重画
     a.dataset.lang = getLang();
     a.innerHTML = `${HELP_ICON}<span class="help-label">${esc(t('help.btn'))}</span>`;
@@ -543,6 +554,7 @@ document.getElementById('btn-theme').addEventListener('click', () => {
   const cur = document.documentElement.dataset.theme || 'auto';
   const next = { auto: 'light', light: 'dark', dark: 'auto' }[cur];
   applyTheme(next);
+  helpLink(document.getElementById('btn-help'), current || pageName()); // 帮助说明的链接带着主题,换了主题跟着换
 });
 function applyTheme(mode) {
   if (mode === 'auto') delete document.documentElement.dataset.theme;

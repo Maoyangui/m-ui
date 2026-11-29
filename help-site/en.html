@@ -5,27 +5,81 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<title>Help · m-ui</title>
-<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<title>m-ui Help: install, get started, troubleshoot</title>
+<meta name="description" content="m-ui is an open-source, self-hosted proxy panel with sing-box built in: one command to install, then lines, users, subscriptions, certificates, backups and multiple servers are managed in the browser. This page takes you from installation to your first subscription and is where you look when something goes wrong.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="help.css">
-<script>try{var m=localStorage.getItem('m-ui-theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}if(/[?&]view=reseller(&|$)/.test(location.search))document.documentElement.classList.add('rv')</script>
+<script>try{var q=/[?&]theme=(light|dark)(&|$)/.exec(location.search),m=q?q[1]:localStorage.getItem('m-ui-theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}if(/[?&]view=reseller(&|$)/.test(location.search))document.documentElement.classList.add('rv')</script>
 </head>
 <body>
 <header class="head">
-  <a class="brand" href="#top"><img src="../logo.svg" alt=""><span>m-ui Help</span><span class="badge rv-only">Reseller panel</span></a>
+  <a class="brand" href="#top"><img src="logo.svg" alt=""><span>m-ui Help</span><span class="badge rv-only">Reseller panel</span></a>
   <span class="grow"></span>
   <button class="toc-btn" id="toc-btn" type="button" aria-controls="toc" aria-expanded="false">Contents ▾</button>
   <label class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search help (press /)" aria-label="Search help" autocomplete="off" spellcheck="false"><button class="clear" id="q-clear" type="button" aria-label="Clear search" hidden>✕</button></label>
-  <nav class="links"><a id="lang-link" href="zh.html" hreflang="zh-CN" lang="zh-CN">中文</a><a href="../">Back to panel</a></nav>
+  <nav class="links"><button type="button" class="ask-ai ai-only" data-ai-open><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span>Ask AI</span></button><a id="lang-link" href="zh.html" hreflang="zh-CN" lang="zh-CN">中文</a><a href="https://github.com/Maoyangui/m-ui" target="_blank" rel="noopener">GitHub</a></nav>
 </header>
 <div class="wrap">
 <nav class="toc" id="toc" aria-label="Contents"><div id="toc-list"></div></nav>
 <main class="doc" id="doc">
-<div class="intro" id="top">
-  <h1><span class="av-only">m-ui Help</span><span class="rv-only">Reseller panel help</span></h1>
+<div class="hero" data-scope="admin">
+  <p class="eyebrow"><img src="logo.svg" alt="" width="30" height="24"><span>Open source · runs on your own server · sing-box built in</span></p>
+  <h1>m-ui: your own proxy panel</h1>
+  <p class="hero-lead">One command to install. Lines, users, subscriptions, certificates, backups and multiple servers are all managed in the browser, with no config files to write. This page takes you from installation to your first subscription, and it is where you look when something goes wrong.</p>
+  <div class="install">
+    <div class="install-bar"><span>SSH into the server and run as root (Debian, Ubuntu or another Linux with systemd)</span><button type="button" class="copy" data-copy="install-cmd" data-done="Copied">Copy</button></div>
+    <pre id="install-cmd"><code>bash &lt;(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh)</code></pre>
+    <p class="install-note">Just press Enter at each question: the default account is <code>admin</code> / <code>admin</code>, and without a domain a self-signed certificate is used. Then open the panel at the address printed on screen; the browser warns the first time, which is normal for a self-signed certificate: choose "Advanced" → "Proceed". <a href="#install">What the installer asks, and unattended installs</a></p>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="#install">Get started</a>
+    <button type="button" class="btn ai ai-only" data-ai-open><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span>Ask the AI assistant</span></button>
+    <a class="btn" href="https://maoyangui.github.io/m-ui/demo/" target="_blank" rel="noopener">Try the live demo</a>
+    <a class="btn" href="https://github.com/Maoyangui/m-ui" target="_blank" rel="noopener">GitHub</a>
+  </div>
+  <div class="paths">
+    <div class="path">
+      <h2>First time here</h2>
+      <ol>
+        <li><a href="#install">Install</a><span>one command, a few minutes</span></li>
+        <li><a href="#first-login">First sign-in</a><span>open the panel, change the default password</span></li>
+        <li><a href="#five-steps">Create a line and a user</a><span>three steps on the Dashboard</span></li>
+        <li><a href="#sub-import">Send the subscription</a><span>opens in a browser, one-tap import</span></li>
+      </ol>
+    </div>
+    <div class="path">
+      <h2>I want to…</h2>
+      <ul class="tags">
+        <li><a href="#nodes-add">Add a node server</a></li>
+        <li><a href="#cert-add">Issue a certificate</a></li>
+        <li><a href="#warp">Unblock with WARP</a></li>
+        <li><a href="#line-forwards">Add a relay entry</a></li>
+        <li><a href="#users-renew">Renew or change plans</a></li>
+        <li><a href="#rs-create">Set up a reseller</a></li>
+        <li><a href="#bk-migrate">Back up or move servers</a></li>
+        <li><a href="#update">Update</a></li>
+        <li><a href="#tg-setup">Telegram alerts</a></li>
+        <li><a href="#api">Connect a shop (API)</a></li>
+      </ul>
+    </div>
+    <div class="path">
+      <h2>Something is wrong</h2>
+      <ul class="rows">
+        <li><a href="#faq-connect">A node will not connect</a></li>
+        <li><a href="#faq-panel">The panel will not open, or I forgot the password</a></li>
+        <li><a href="#faq-sub">Subscription fails to update, or shows the wrong name</a></li>
+        <li><a href="#nodes-off">A node server shows offline</a></li>
+        <li><a href="#cli">No idea where it is stuck: <code>m-ui doctor</code></a></li>
+      </ul>
+      <p class="path-foot">Still stuck: <button type="button" class="linkish ai-only" data-ai-open>ask the AI assistant</button><a href="https://t.me/godusevpncn" target="_blank" rel="noopener">Telegram group</a><a href="https://github.com/Maoyangui/m-ui/issues" target="_blank" rel="noopener">open an issue</a></p>
+    </div>
+  </div>
+</div>
+<div class="intro">
+  <h1 class="rv-only">Reseller panel help</h1>
   <p>Find a feature in the contents (on a phone, tap “Contents” at the top right), or use the search box above. Text in grey boxes matches the buttons and titles in the panel exactly, so you can look for it and click it.<span class="rv-only"> This view only covers what the reseller panel can do.</span></p>
 </div>
-<div class="status" id="status" hidden data-found="{n} matching sections" data-found-one="1 matching section" data-none="Nothing found for “{q}”. Try other words, such as a feature or a button label."><span></span><button type="button">Clear search</button></div>
+<div class="status" id="status" hidden data-found="{n} matching sections" data-found-one="1 matching section" data-none="Nothing found for “{q}”. Try other words, such as a feature or a button label."><span></span><button type="button" class="status-clear">Clear search</button><button type="button" class="status-ask ai-only" data-ai-open hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span>Ask the AI assistant</span></button></div>
 <div class="parts">
 
 <div class="part" data-title="Start">
@@ -48,17 +102,41 @@
     </ul>
   </section>
 
+  <section class="sec" id="install" data-scope="admin">
+    <h3>Install</h3>
+    <p class="lede">One Linux server (amd64 or arm64, with systemd: Debian 11+, Ubuntu 20.04+ and the like) and one command, run as root.</p>
+    <ol class="steps">
+      <li>SSH into the server and run:<pre><code>bash &lt;(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh)</code></pre>If you are not root, run <code>sudo -i</code> first and then the command above; <code>curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh | sudo bash</code> works too.</li>
+      <li>The installer asks a few questions, and you can press Enter at each:
+        <ul>
+          <li><b>Admin username and password</b>: Enter = the default <code>admin</code> / <code>admin</code> (the panel keeps reminding you to change it after sign-in). The password is not echoed and is asked twice.</li>
+          <li><b>Domain</b>: Enter = a self-signed certificate, which works without a domain. With a domain (point it at this server first and keep port 80 free) a real certificate is issued and used for lines, the panel, the reseller panel and subscriptions; if issuing fails the reason is shown and the panel still opens with the self-signed certificate.</li>
+          <li><b>System firewall</b>: if a system firewall such as ufw or firewalld is blocking the ports, the installer asks whether to open it.</li>
+        </ul>
+      </li>
+      <li>At the end the installer prints the panel address, which certificate is in use and the username. Open the panel port <code>2053/tcp</code>, the subscription port <code>2056/tcp</code> and later your line ports in the cloud security group, then continue with <a href="#first-login">First login</a>.</li>
+    </ol>
+    <div class="tip"><b>Unattended installs (scripts, cloud-init)</b>Add <code>--yes</code> and everything not given uses the default. To set the account and domain, pass them together with it: <code>--yes --admin-user NAME --admin-pass PASSWORD --domain DOMAIN --email EMAIL</code>. There is also <code>--self-signed</code> (do not ask for a domain) and <code>--http</code> (no HTTPS). The password can also come from the environment variable <code>MUI_ADMIN_PASS</code>, which keeps it out of the process list.</div>
+    <div class="pit"><b>Common pitfalls</b><ul>
+      <li>With <code>curl … | sudo bash</code> the installer asks you to press Enter and then exits: on some systems sudo does not pass keyboard input to the script, and nothing has been installed yet. Run <code>sudo -i</code> first and use the first form, or add <code>--yes</code> and the options above.</li>
+      <li>The server cannot reach GitHub (IPv6-only, for example): download <code>install.sh</code> and the package for your architecture on a machine that can, copy them over and run <code>bash install.sh ./m-ui-linux-amd64.tar.gz</code> (use the arm64 package on arm64).</li>
+      <li>Running the installer again upgrades: no questions, and the account, certificates and data are left alone. To uninstall, run <code>m-ui</code> and pick "卸载 m-ui" in the menu.</li>
+      <li>Systems without systemd (Alpine and the like) are not supported.</li>
+    </ul></div>
+  </section>
+
   <section class="sec" id="first-login" data-scope="admin">
     <h3>First sign-in</h3>
-    <p class="lede">Open the panel in a browser after installing, and change the default password first.</p>
+    <p class="lede">Open the panel in a browser after installing; if the account is still the default one, change the password first.</p>
     <ol class="steps">
-      <li>Open <code>http://SERVER-IP:2053/app/</code> (use the port and path printed at the end of the installation).</li>
-      <li>Sign in with the default account <code>admin</code> / <code>admin</code>.</li>
+      <li>Open <code>https://SERVER-IP:2053/app/</code> (use the address printed at the end of the installation). If you gave no domain during installation the panel uses a self-signed certificate: the browser warns the first time ("Not secure" or "Your connection is not private"), so choose "Advanced" → "Proceed". That is normal for a self-signed certificate and does not mean anything is wrong with the panel or the server (see the <a href="#faq-panel">FAQ</a>). With a domain given during installation the certificate is a real one.</li>
+      <li>Sign in with the username and password you set during installation; if you just pressed Enter, that is the default account <code>admin</code> / <code>admin</code>.</li>
       <li>A red bar at the top warns about the default password. Click <b data-k="alert.changeNow">Change now</b>; on the <b data-k="nav.admin">Admin</b> page, click <b data-k="adm.accountEdit">Change username / password</b> on the <b data-k="adm.account">Login account</b> card, fill in <b data-k="set.oldPass">Current password</b> and <b data-k="set.newPass">New password</b> in the dialog (you can change the username at the same time), click <b data-k="set.updateAdmin">Update account</b>, then sign in again with the new password.</li>
     </ol>
     <div class="pit"><b>Common pitfalls</b><ul>
-      <li>Opening just <code>http://SERVER-IP:2053/</code> gives a 404 on purpose: the panel path is not revealed to port scanners. Always include the full path.</li>
-      <li>The page does not load: check that the cloud security group / firewall allows 2053/tcp.</li>
+      <li>Opening just <code>https://SERVER-IP:2053/</code> gives a 404 on purpose: the panel path is not revealed to port scanners. Always include the full path.</li>
+      <li>The page does not load: check that the cloud security group / firewall allows 2053/tcp, and that you are not using <code>http://</code> — panels installed with 0.8.3 or later use https by default (a panel upgraded from an older version keeps whatever it had).</li>
+      <li>To check that the self-signed certificate really is your server's: run <code>m-ui</code> over SSH; the top of the menu shows the beginning of its SHA-256 fingerprint, which you can compare with the one in the browser. With a domain, issue a real certificate on the <b data-k="nav.cert">Certificate</b> page and the warning goes away.</li>
       <li>Forgot the address or password: SSH into the server and run <code>m-ui</code>: the top line of the menu is the panel address, and "重置管理员密码" resets the admin password. If the panel will not open and you cannot tell why, run <code>m-ui doctor</code> (health check).</li>
     </ul></div>
   </section>
@@ -68,7 +146,7 @@
     <p class="lede">The <b data-k="guide.title">Get started</b> card on the dashboard is exactly these steps: each one has a button that takes you straight there, and when you are done you have a working line. Don’t need it? Click <b data-k="guide.skip">Skip</b> and it won’t come back.</p>
     <ol class="steps">
       <li><b>Change the default password</b> (see above).</li>
-      <li><b>Create a line</b>: click <b data-k="guide.lineBtn">Create a line</b>. The dialog already has VLESS + Reality picked with the port and keys filled in, so no certificate or domain is needed; just save. You can also go to the <b data-k="nav.lines">Lines</b> page → <b data-k="line.quick">Quick add</b> for other protocols; Hysteria2, AnyTLS and similar need a certificate: <b data-k="nav.cert">Certificate</b> page → <b data-k="cert.add">Add a certificate</b>, with a domain choose <b data-k="cert.srcAcme">Domain (auto-issue)</b>, without one choose <b data-k="cert.srcSelf">No domain (self-signed)</b> and click <b data-k="cert.selfsign">Generate self-signed</b>. See <a href="#lines">Lines and protocols</a> and <a href="#cert">Certificates</a>.</li>
+      <li><b>Create a line</b>: click <b data-k="guide.lineBtn">Create a line</b>. The dialog already has VLESS + Reality picked with the port and keys filled in, so no certificate or domain is needed; just save. You can also go to the <b data-k="nav.lines">Lines</b> page → <b data-k="line.quick">Quick add</b> for other protocols; Hysteria2, AnyTLS and similar need a certificate: a panel installed with 0.8.3 or later already has a line default certificate from the installer (self-signed if you pressed Enter, a real one if you gave a domain), so just create the line; on a panel upgraded from an older version with an empty certificate page, go to the <b data-k="nav.cert">Certificate</b> page → <b data-k="cert.add">Add a certificate</b>, with a domain choose <b data-k="cert.srcAcme">Domain (auto-issue)</b>, without one choose <b data-k="cert.srcSelf">No domain (self-signed)</b> and click <b data-k="cert.selfsign">Generate self-signed</b>. See <a href="#lines">Lines and protocols</a> and <a href="#cert">Certificates</a>.</li>
       <li><b>Add a user and share the subscription</b>: click <b data-k="guide.userBtn">Add a user</b>, fill in a name and the quota, save; opened from here, all <b data-k="user.f.lines">Lines</b> are already ticked. The first user's details open right after saving (later, click the user's name). Under <b data-k="user.subscription">Subscription</b> there are two links; send the one without <code>?format=</code> (the universal link): in a browser it opens the user's own landing page with one-tap import, and apps get the right format when they fetch it (see <a href="#users-sub">Subscription links, QR codes and sharing</a>).</li>
     </ol>
     <div class="tip"><b>Setting up a node, or used m-ui before</b>For a node: turn on <b data-k="set.roleSwitch">Run as node (secondary server)</b> in <b data-k="nav.settings">Settings</b>, then add it on the master (see <a href="#nodes-add">Attach a node</a>); nodes don’t show this guide, and lines and users are created on the master. Used m-ui before: on the <b data-k="nav.backup">Backup</b> page, <b data-k="bk.restore">Restore</b> your backup and you have the same setup back; you can also install with your backup (<code>--restore backup.zip</code>) or your old panel’s database (<code>--import old.db</code>) right away, and with lines and users already there this guide doesn’t appear.</div>
@@ -191,10 +269,47 @@
       <li>The <b data-k="reach.col">Mainland reach</b> column on the <b data-k="nav.nodes">Servers</b> page shows the result. Click a cell for details, or <b data-k="reach.checkAll">Check mainland reach</b> to test every server.</li>
       <li>Reading the result: <b data-k="reach.v.ok">OK</b>; <b data-k="reach.v.partial">Partly down</b> (one carrier cannot connect); <b data-k="reach.v.blocked">Likely blocked</b>; <b data-k="reach.v.ipBlocked">IP blocked</b> (change the IP); <b data-k="reach.v.portBlocked">Port blocked</b> (change the port); <b data-k="reach.v.abroadDown">Down abroad too</b> (a server, port or security-group problem, not a block).</li>
       <li>Scheduled checks: <b data-k="nav.settings">Settings</b> → <b data-k="set.reach">Mainland reachability</b> → <b data-k="set.reachAuto">Automatic checks</b>, on by default: the first round runs about 2 minutes after m-ui starts, then every 90 minutes by default, with a Telegram alert when a server gets blocked or recovers.</li>
+      <li>To leave some servers out (not meant for mainland users, or to save probe quota): <b data-k="set.reachNodes">Servers to check</b> in the same place — untick them and save. Unticked servers are left out of the scheduled checks and of <b data-k="reach.checkAll">Check mainland reach</b>, and raise no alerts; their cell on the Servers page says <b data-k="reach.skip">Not checked</b>, and clicking it still checks just that one. New servers are checked by default.</li>
     </ul>
     <div class="pit"><b>Common pitfalls</b><ul>
       <li>The server address (IP and port) is sent to the public Globalping network, by the automatic checks too; if you do not want that, untick <b data-k="set.reachAuto">Automatic checks</b> and only check by hand when needed. Without an account you get about 250 probe runs per hour and one server uses about 15; if that is not enough, add a free <b data-k="set.reachToken">Globalping token (optional)</b> in the settings.</li>
       <li>The check uses the port of the server's first TCP line; with only hysteria2 / tuic (UDP) lines it can only tell whether the IP is blocked. Only IPv4 is checked for now: most mainland home-broadband probes have no IPv6, so testing IPv6 from them would report healthy servers as blocked (see <a href="#limits">Known limitations</a>).</li>
+    </ul></div>
+  </section>
+
+  <section class="sec" id="nodes-update">
+    <h3>Checking for updates and updating in bulk</h3>
+    <p class="lede">See every server's version from the master's Servers page and update the ones you tick, without signing in to each.</p>
+    <ol class="steps">
+      <li>Click <b data-k="nu.check">Check for updates</b> at the top right of the <b data-k="nav.nodes">Servers</b> page: the master asks every server (itself included) whether a new version is out. If all are current you get a short notice; otherwise the button turns into <b data-k="update.now">Update now</b>.</li>
+      <li>Click <b data-k="update.now">Update now</b>: the dialog lists the servers that can be updated, all ticked by default. Untick the ones to leave alone, then start.</li>
+      <li>The other servers are updated first, then this one (the panel restarts for about fifteen seconds and the page reloads by itself). Progress is shown in the same dialog: downloading and verifying → restarting → updated. Closing the dialog does not stop updates that have started.</li>
+    </ol>
+    <ul>
+      <li>Each server does exactly what the one-click update at the bottom left does: a backup first, the publisher's signature is verified before installing, and a version that fails to start is rolled back automatically.</li>
+      <li>If some servers fail, this one is left as is (while the master is newer, those servers may not understand the settings of new features); once you have looked at the reasons you can click <b data-k="nu.localAnyway">Update this server anyway</b>.</li>
+    </ul>
+    <div class="pit"><b>Common pitfalls</b><ul>
+      <li><b data-k="nu.s.old">Update it on the server itself once</b>: that server's version does not have this feature yet (older than 0.8.3). Update it from its own panel, or run the install script on it again; after that it can be updated from the master.</li>
+      <li><b data-k="nu.s.cannot">One-click update unavailable</b>: that server was not installed with the script (it is not run by systemd as root); update it the way it was installed.</li>
+      <li>Each server downloads the update from GitHub itself; one that cannot reach GitHub (IPv6-only without WARP, for instance) shows that the check failed.</li>
+    </ul></div>
+  </section>
+
+  <section class="sec" id="nodes-reality">
+    <h3>Reality handshake target (per server)</h3>
+    <p class="lede">Which website the Reality lines pretend to be. The target set on a line is usually a big-company domain that has nothing to do with the server's address; each server can use a site in its own network range, or its own domain, which looks far more genuine.</p>
+    <ul>
+      <li>Where: <b data-k="common.more">More</b> → <b data-k="rt.menu">Reality handshake target</b> on the server's row of the <b data-k="nav.nodes">Servers</b> page. Three choices: <b data-k="rt.m.line">Same as line</b> (the default — whatever the line says), <b data-k="rt.m.site">Neighbour site</b>, <b data-k="rt.m.self">Own domain</b>.</li>
+      <li><b data-k="rt.m.site">Neighbour site</b>: click <b data-k="rt.scan">Scan the range</b> and the server scans the range it is in (port 443 only, a few seconds), listing sites with TLS 1.3 and a proper certificate; the ones marked <b data-k="rt.scan.same">DNS matches</b> are the best (the domain resolves to that very address in the range). Click one to use it, or type a domain and click <b data-k="line.reality.check">Check</b>. If nothing is found, click <b data-k="rt.scanWide">Scan a wider range</b>.</li>
+      <li><b data-k="rt.m.self">Own domain</b>: available when the server's default line certificate is a real certificate for a domain. The handshake goes to the local decoy site, so opening the line's port in a browser shows an ordinary website with a valid certificate.</li>
+      <li>After saving, every Reality line on that server uses it, and that server's nodes in the subscription carry the new SNI. The line form lists, under the handshake target, which servers use their own.</li>
+      <li>When the target fails (the neighbour site went away or changed its certificate, or your own certificate expired), the row is marked <b data-k="rt.bad">Target unreachable</b> in red and the dashboard reminds you: the Reality lines on that server cannot connect until you pick another.</li>
+    </ul>
+    <div class="pit"><b>Common pitfalls</b><ul>
+      <li>Changing the target changes the SNI of that server's nodes: users must refresh their subscription once to keep using it. That is why the panel only warns when a target fails and never switches by itself.</li>
+      <li>A line with custom addresses that are not bound to a server (a CDN or load balancer, which may land on any server) keeps the target set on the line on every server.</li>
+      <li>Nodes need 0.8.3 or later; older ones ask to be updated first.</li>
     </ul></div>
   </section>
 
@@ -525,6 +640,7 @@
     </ol>
     <ul>
       <li>VLESS, VMess, Trojan, TUIC, Hysteria2, Shadowsocks and SOCKS exits are supported.</li>
+      <li>With many upstreams: the select box above the list filters by origin (<b data-k="up.kind.all">All</b>, <b data-k="up.kind.manual">Added by hand</b>, <b data-k="up.kind.line">From a line</b>, <b data-k="up.kind.ext">External nodes</b>, <b data-k="up.kind.group">Groups</b>); drag a row by the small handle on its left to reorder (not while a filter or search is active). The order only affects how the panel lists them, not lines or subscriptions.</li>
       <li>An upstream still used by lines cannot be deleted: clicking delete lists the lines that use it (as their outbound, or through a route rule), so switch those lines to another outbound first; if it is a member of an upstream group, remove it from the group first.</li>
     </ul>
   </section>
@@ -542,6 +658,8 @@
       <li>WARP's local port (<b data-k="ops.warpPort">SOCKS5 port</b>) is 40000 by default and enabling fails if it is taken; change it on the <b data-k="ops.warpPort">SOCKS5 port</b> row of the card and then click <b data-k="ops.warpReenable">Re-enable</b>.</li>
       <li>One-click install supports Ubuntu / Debian only; on other systems install cloudflare-warp yourself (proxy mode) and have its SOCKS5 proxy listen on the same port. Ops tasks only work on Linux with m-ui running as root.</li>
       <li>If the server's own DNS cannot resolve the package repositories during install (some cloud providers' built-in DNS occasionally fails like this), the task temporarily switches to public DNS (1.1.1.1 / 8.8.8.8, or 2606:4700:4700::1111 / 2001:4860:4860::8888 on IPv6-only servers; on systems without systemd-resolved it writes temporary /etc/hosts entries instead) and restores everything when it ends; the task output says so. If no repository name can be resolved at all, it stops and tells you which domain. If the server's DNS works and only a third-party repository is dead (its domain no longer exists), the task just notes it and installs as usual without touching DNS. When apt is held by automatic system updates, it waits up to 5 minutes and names the process. If you cancel during installation, packages that are being unpacked or configured are finished first, so the package database is not left broken.</li>
+      <li>WARP carries TCP only: the local proxy of the official WARP client does not accept UDP, so UDP (QUIC, some games) does not work on lines that go out through warp, and browsers fall back to TCP by themselves. Since 0.8.3 the warp upstream the panel creates is TCP-only (<code>"network": "tcp"</code> in its extra options; older ones get it automatically after the upgrade) — do not remove it, or every UDP flow knocks on WARP once, is refused once and writes a log line on both sides, which fills the disk with logs.</li>
+      <li>The official WARP client tends to use more and more memory over time: since 0.8.3 the panel checks every 5 minutes and restarts it above the limit (a fifth of the machine's memory, between 300 MB and 1024 MB), dropping connections through WARP for a few seconds; the <b data-k="ops.warpMem">Memory</b> row on the card shows the current usage and the limit. Its own log files are trimmed automatically when they grow too large.</li>
       <li>With several servers, the warp upstream points to each server's own <code>127.0.0.1:PORT</code>: every server that runs a line using warp needs WARP installed and enabled on its own <b data-k="nav.ops">Ops</b> page (same port as on the master); if that is not possible, deploy the line only on servers that have WARP.</li>
     </ul></div>
   </section>
@@ -634,7 +752,7 @@
           <li><b data-k="cert.methodManual">DNS (add a TXT record by hand)</b>: for other DNS providers; add the TXT records shown, and issuing continues once public DNS sees them.</li>
         </ul>
         Click <b data-k="cert.precheck">Pre-check DNS / port</b> first, then <b data-k="cert.issueBtn">Issue certificate</b>. Wildcards (<code>*.example.com</code>) need DNS validation.</li>
-      <li><b data-k="cert.srcSelf">No domain (self-signed)</b>: click <b data-k="cert.selfsign">Generate self-signed</b>; leave <b data-k="cert.hosts" class="wrap">Addresses in the certificate (auto if empty)</b> empty to use the server's public IP. Every node in subscriptions gets "allow insecure" automatically, so clients need no settings; keep the panel and subscriptions on HTTP.</li>
+      <li><b data-k="cert.srcSelf">No domain (self-signed)</b>: click <b data-k="cert.selfsign">Generate self-signed</b>; leave <b data-k="cert.hosts" class="wrap">Addresses in the certificate (auto if empty)</b> empty to use the server's public IP. Every node in subscriptions gets "allow insecure" automatically, so clients need no settings. Do not use a self-signed certificate for subscriptions: clients verify the certificate when fetching and a self-signed one always fails, so keep subscriptions on HTTP; the panel can use it for HTTPS (a panel installed with 0.8.3 or later does so by default; the browser warns once, choose to continue).</li>
       <li><b data-k="cert.srcExternal">Existing certificate</b>: if certbot, aaPanel, nginx or a commercial certificate is already on the server, enter the paths of the <b data-k="cert.certPath">Certificate file (fullchain)</b> and the <b data-k="cert.keyPath">Private key file</b> and click <b data-k="cert.useExternal">Use this certificate</b>.</li>
     </ul>
     <div class="tip"><b>Choose what it is for</b>At the bottom of the dialog, <b data-k="cert.applyTo">Apply to</b> has three switches: <b data-k="cert.forLines">Make it the default for lines</b>, <b data-k="cert.applyPanel">Use for panel HTTPS</b> and <b data-k="cert.applySub">Use for subscription HTTPS</b>; uses you leave off stay as they are. Defaults: <b data-k="cert.forLines">Make it the default for lines</b> is on while there is no real certificate yet; for a certificate that is not self-signed, <b data-k="cert.applyPanel">Use for panel HTTPS</b> is on while the panel has no HTTPS, and <b data-k="cert.applySub">Use for subscription HTTPS</b> is on only while subscriptions have no HTTPS and there are no users yet. With <b data-k="cert.applySub">Use for subscription HTTPS</b> on, the subscription link of every user changes from <code>http://</code> to <code>https://</code>, the old links stop working at once and clients must re-import (you are warned once more when adding, when switching the subscription certificate under <b data-k="cert.inUse">In use</b>, and when filling in or clearing the certificate paths in the Subscription group of Settings); with <b data-k="cert.applyPanel">Use for panel HTTPS</b> on, the panel switches to <code>https://</code> a few seconds later and the browser follows (a node's panel still needs a restart).</div>
@@ -890,7 +1008,7 @@
   <section class="sec" id="rs-login">
     <h3>First sign-in and password</h3>
     <ol class="steps">
-      <li>Open the reseller panel address you were given (default <code>http(s)://SERVER:2054/dl/</code>).</li>
+      <li>Open the reseller panel address you were given (default <code>http(s)://SERVER:2054/dl/</code>). If the browser says "Not secure", choose "Advanced" → "Proceed": the owner's server uses a self-signed certificate, the connection is still encrypted, and the sign-in box explains it too.</li>
       <li>Enter your reseller name as the username; the first time, leave the password empty and click <b data-k="login.submit">Sign in</b>.</li>
       <li>When asked, <b data-k="acct.setPassword">Set a password</b> (at least 8 characters), and sign in with it from then on.</li>
     </ol>
@@ -1211,7 +1329,7 @@
       <li>Arrow → <b data-k="update.now">Update now</b>: the publisher's signature on the update is verified first, then the downloaded program is checked against it; only then is the program replaced and restarted, and the panel reloads after a dozen seconds. Users, lines, subscription links and certificates stay as they are; connections on this machine drop for a moment. If the signature does not verify (a tampered download, or not from the publisher) nothing is installed, the running program is left alone and the page says why.</li>
       <li>The public key is built into the program; <code>m-ui update</code> and the install script verify the signature before installing too. To check a downloaded checksum list yourself: <code>m-ui verify-release SHA256SUMS SHA256SUMS.sig</code>.</li>
       <li>If the new version fails to start, the old one is put back automatically and a bar at the top explains it; <b data-k="update.ack">Got it</b> dismisses it.</li>
-      <li>Nodes are full installations and update from their own panels; keep master and nodes on the same version.</li>
+      <li>Nodes are full installations: update the ones you tick from the master's Servers page (see <a href="#nodes-update">Checking for updates and updating in bulk</a>), or from their own panels. Keep master and nodes on the same version, and update the nodes before the master.</li>
       <li>You can also run <code>m-ui update</code> over SSH (or choose "更新到最新版" in the <code>m-ui</code> menu). Like the arrow in the panel, it retries through the local WARP when GitHub cannot be reached directly, so IPv6-only servers (which cannot reach GitHub) update fine once WARP is installed. Running the one-line installer again also updates, but the script does not use WARP by itself: on an IPv6-only server first run <code>export ALL_PROXY=socks5h://127.0.0.1:40000</code> (use your WARP port), or upload the package by hand.</li>
     </ul>
   </section>
@@ -1300,7 +1418,7 @@
       <li><b data-k="set.role">Role</b>: <b data-k="set.roleSwitch">Run as node (secondary server)</b> (see <a href="#nodes-add">Attach a node</a>). The section list on the left is grouped by purpose: multi-server, panel &amp; alerts, subscriptions, checks &amp; data plane.</li>
       <li><b data-k="set.ui">Interface</b>: <b data-k="set.uiNav">Sections in the sidebar</b> — click <b data-k="set.uiNavPick">Choose sections</b> and unticked sections leave the sidebar (the pages and features stay and their addresses still open them; <b data-k="nav.settings">Settings</b> always stays); <b data-k="set.uiMode">Descriptions</b> — <b data-k="set.uiModeFull">Detailed</b> shows feature descriptions under each title, <b data-k="set.uiModeConcise">Concise</b> folds them into a "?" next to the title (hover to read, click to pin), while warnings, status and errors always show. Both apply right away without saving and only affect this panel; the reseller panel is unchanged.</li>
       <li><b data-k="set.panel">Panel</b>: <b data-k="set.webDomain">Domain</b> (the domain used by subscriptions and nodes, also the TLS SNI), <b data-k="set.timezone">Time zone</b> (all times in the panel use it), <b data-k="set.listen">Listen address</b>, <b data-k="set.port">Port</b>, <b data-k="set.path">Path</b>, <b data-k="set.cert">Certificate</b> / <b data-k="set.key">Private key</b> (normally filled in from the Certificate page), <b data-k="set.trustedProxies">Trusted reverse proxies</b> (see <a href="#sec-path">Panel address and ports</a>), <b data-k="set.supportOnline" class="wrap">Supporters list and online panel count</b>.</li>
-      <li>A new panel path applies as soon as you save and the browser follows it; port, listen address and certificate changes need a restart.</li>
+      <li>Changes to the panel path, port, listen address and certificate all apply as soon as you save and the browser follows to the new address, with no restart; the exception is a node's panel port and certificate, which switch after a restart (see the <a href="#faq-panel">FAQ</a>).</li>
       <li>With port 443 (HTTPS) or 80 (HTTP), addresses need no port number; the panel and subscriptions cannot share a port.</li>
     </ul>
   </section>
@@ -1413,11 +1531,36 @@
   <section class="sec" id="sec-account">
     <h3>Account and two-factor authentication</h3>
     <ul>
-      <li data-scope="admin">Change the password or username: click <b data-k="adm.accountEdit">Change username / password</b> on the <b data-k="adm.account">Login account</b> card of the <b data-k="nav.admin">Admin</b> page. The card also shows when and from which IP you last signed in.</li>
+      <li data-scope="admin">Change the password or username: click <b data-k="adm.accountEdit">Change username / password</b> on the <b data-k="adm.account">Login account</b> card of the <b data-k="nav.admin">Admin</b> page. The card also shows the time and source IP under <b data-k="adm.lastLogin">Last login</b> (the sign-in before this one — if that was not you, change the password).</li>
       <li data-scope="reseller">Change the password: click <b data-k="acct.passEdit">Change password</b> on the <b data-k="acct.password">Password</b> card of the <b data-k="nav.account">Account</b> page.</li>
       <li><b data-k="adm.totp">Two-factor authentication (2FA)</b>: click <b data-k="adm.totpStart">Enable 2FA</b>, scan the QR code in the dialog with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password…), enter the 6-digit code it shows and click <b data-k="adm.totpVerify">Verify &amp; enable</b>. From then on signing in needs the password plus a code. Closing the dialog halfway is fine: click <b data-k="adm.totpResume">Continue</b> on the card to scan the same code again.</li>
       <li data-scope="admin">Lost your phone? SSH in and run <code>m-ui</code>: "只关闭两步验证" turns two-factor authentication off; "重置管理员密码" (reset the password) turns it off too.</li>
       <li data-scope="reseller">Lost your phone or password? Ask the site owner to reset your password on the main panel (two-factor authentication is cleared with it).</li>
+    </ul>
+  </section>
+
+  <section class="sec" id="sec-passkey" data-scope="admin">
+    <h3>Passkeys</h3>
+    <p class="lede">Sign in to the panel with a fingerprint, face or security key, with no password or code to type.</p>
+    <ul>
+      <li>Adding one: on the <b data-k="nav.admin">Admin</b> page, under <b data-k="adm.pk">Passkeys</b> on the same card as <b data-k="adm.totp">Two-factor authentication (2FA)</b>, click <b data-k="adm.pk.add">Add a passkey</b>, give it a name (which device), enter your current password, then confirm once with your fingerprint / face / key as the browser asks. You can add several (one each for a laptop, a phone and a YubiKey).</li>
+      <li>Signing in: click <b data-k="login.passkey">Sign in with a passkey</b> on the login page; no username or password is needed, and no 6-digit code even with two-factor authentication on (a passkey already is "device + you"). Signing in with the password still works.</li>
+      <li>Removing one: click delete in the list (the current password is required). The copy stored on the device has to be removed in the device's own password manager.</li>
+    </ul>
+    <div class="pit"><b>Common pitfalls</b><ul>
+      <li>Passkeys only work on a domain with a trusted certificate — a browser rule: when the panel is opened by IP address, over http or with a self-signed certificate the button is greyed out and the card says why. Give the panel a domain and issue a real certificate on the <b data-k="nav.cert">Certificate</b> page first.</li>
+      <li>A passkey belongs to the domain it was added on: after changing the panel's domain the old ones do not work at the new address (the list marks them); sign in with the password and add them again.</li>
+      <li>Lost the device: sign in with the password as usual and delete that passkey.</li>
+    </ul></div>
+  </section>
+
+  <section class="sec" id="sec-sessions" data-scope="admin">
+    <h3>Signed-in devices and the sign-in log</h3>
+    <p class="lede">See which browsers are signed in to the panel right now and sign out the ones you do not recognise; look up who signed in before, and from where.</p>
+    <ul>
+      <li>Click <b data-k="adm.sessions">Signed-in devices</b> on the <b data-k="adm.account">Login account</b> card of the <b data-k="nav.admin">Admin</b> page: one row per browser (browser and system, IP, when it signed in, last activity), with yours marked <b data-k="adm.sess.current">This device</b>. Click <b data-k="adm.sess.kick">Sign out</b> on one you do not recognise: it is signed out at once and has to sign in again.</li>
+      <li><b data-k="adm.logins">Sign-in log</b> below the cards (click to expand): the last 500 sign-ins, successful or not, with the reason for the failed ones (wrong password, wrong two-step code, passkey not accepted). Three columns: time, IP, browser; a long browser string is cut short — hover to read it in full.</li>
+      <li>If you find a sign-in that was not you: sign that device out first, then change the password (every signed-in browser is signed out, including this one, and you sign in again). Then check the passkey list and delete any you do not recognise: changing the password does not disable passkeys that are already registered. Turn on two-factor authentication or add a passkey if you have not yet.</li>
     </ul>
   </section>
 
@@ -1486,6 +1629,7 @@
 <section class="chap" id="faq">
   <h2>FAQ and troubleshooting</h2>
   <p class="lede">Start from the symptom; if it is not here, search for a keyword at the top.</p>
+  <div class="tip" data-scope="admin"><b>Not sure where to start</b>The panel will not open or the service will not start: run <code>m-ui doctor</code> over SSH. It checks the service, ports, certificates, DNS and firewall one by one and says what to do under each failing line. A user cannot connect: look for their IP under <b data-k="dash.recentConns">Recent inbound connections</b> on the <b data-k="nav.dashboard">Dashboard</b> and see whether they connected, were refused, or failed the handshake. Still no idea: set <b data-k="logs.coreLevel">Log level</b> to info on the <b data-k="nav.logs">Logs</b> page for a moment, have them connect once more and read those lines (set it back to warn afterwards).</div>
 
   <section class="sec" id="faq-connect">
     <h3>Cannot connect</h3>
@@ -1496,6 +1640,10 @@
       <dd>The devices online at the same time (by source IP, across all servers) hit the limit, so new devices are refused. Wait about a minute after another device goes offline, or raise the limit. A phone switching between Wi-Fi and mobile data changes IP and may count twice for a short while.</dd>
       <dt data-scope="admin">IPv6 nodes do not work?</dt>
       <dd data-scope="admin">Usually the cloud security group lacks <code>::/0</code> rules (add TCP and UDP separately) or ip6tables / ufw blocks it; also make sure the user's own network has IPv6. Outbound-only IPv6 such as WARP or NAT cannot take incoming connections. The IPv6 inbound check on the Servers page tells you directly which it is: inbound closed (neither mainland probes nor probes abroad can connect), or inbound open but unreachable from the mainland (probes abroad connect, mainland probes do not) (see <a href="#nodes-addr">Connect address, IPv4 and IPv6</a>).</dd>
+      <dt data-scope="admin">The Reality lines on one server suddenly stop connecting while other protocols work?</dt>
+      <dd data-scope="admin">See whether its row on the <b data-k="nav.nodes">Servers</b> page is marked <b data-k="rt.bad">Target unreachable</b>: the handshake target set for that server (a neighbour site) went away or changed its certificate, so every Reality handshake fails. Click it to pick another, then have users refresh their subscription (see <a href="#nodes-reality">Reality handshake target</a>).</dd>
+      <dt data-scope="admin">Some online sources are marked "⇄ server" and others "from server"?</dt>
+      <dd data-scope="admin">The mark only appears when the source address is one of your own servers. "⇄" means that server is a relay entry of the line and the user came in through it (not counted as a device; traffic is metered on this exit). "from" means that server is not a relay entry: most likely the user connected to this line from a device that already goes out through that server (a VM or a gateway) — a proxy inside a proxy. It counts as a device as usual and both servers meter their own traffic, so nothing goes unbilled.</dd>
       <dt data-scope="admin">Everyone in one region suddenly cannot connect?</dt>
       <dd data-scope="admin">On the <b data-k="nav.nodes">Servers</b> page click <b data-k="reach.checkAll">Check mainland reach</b>: <b data-k="reach.v.ipBlocked">IP blocked</b> means change the IP, <b data-k="reach.v.portBlocked">Port blocked</b> means change the port.</dd>
     </dl>
@@ -1504,8 +1652,10 @@
   <section class="sec" id="faq-panel" data-scope="admin">
     <h3>Panel and servers</h3>
     <dl class="qa">
+      <dt>The browser says "Not secure" or "Your connection is not private". Is something wrong with the panel?</dt>
+      <dd>No. Without a domain (which is what you get by pressing Enter through the installer) the panel uses a certificate the server signed itself. Browsers only trust certificates issued by a certificate authority, so with an unknown issuer they stop you once and keep "Not secure" in the address bar. The connection is still encrypted, nobody can read your password, and nothing extra was installed on the server. Choose "Advanced" → "Proceed" to open the panel; the sign-in box says the same. To check that you really reached your own server, run <code>m-ui</code> over SSH: the top of the menu shows the beginning of this certificate's SHA-256 fingerprint, which should match what the browser shows. To make the warning go away, point a domain at the panel and issue a real certificate with <b data-k="cert.add">Add a certificate</b> on the <b data-k="nav.cert">Certificate</b> page (see <a href="#cert-add">Add a certificate</a>).</dd>
       <dt>Opening <code>IP:2053/</code> shows 404?</dt>
-      <dd>On purpose: the root does not redirect, so the panel path is not given away to scanners. Open the full address, such as <code>http://IP:2053/app/</code>. Forgot the path? SSH in and run <code>m-ui</code>: the top line of the menu is the full panel address.</dd>
+      <dd>On purpose: the root does not redirect, so the panel path is not given away to scanners. Open the full address, such as <code>https://IP:2053/app/</code> (<code>http://</code> on a panel upgraded from 0.8.2 or earlier that has no panel certificate yet). Forgot the path? SSH in and run <code>m-ui</code>: the top line of the menu is the full panel address.</dd>
       <dt>The panel will not open or nodes will not connect, and you cannot tell why?</dt>
       <dd>Run <code>m-ui doctor</code> over SSH: it checks the service, ports, certificates, DNS, firewall and blocklist one by one, and each problem line is followed by what to do (see <a href="#cli">Command line and SSH menu</a>). If everything is fine there and it still cannot be reached from outside, the cloud provider's security group is most likely not allowing the ports.</dd>
       <dt>Forgot the password / lost the 2FA phone?</dt>
@@ -1526,6 +1676,8 @@
   <section class="sec" id="faq-sub">
     <h3>Subscriptions and users</h3>
     <dl class="qa">
+      <dt data-scope="admin">An app fails to update the subscription, but the link opens in a browser?</dt>
+      <dd data-scope="admin">First check whether the subscription address is <code>https://</code>: with a self-signed certificate, an expired one, or one whose domain does not match the subscription address, apps fail certificate verification and the update fails, while in the browser you clicked through the warning yourself. On the <b data-k="nav.cert">Certificate</b> page, under <b data-k="cert.inUse">In use</b>, switch <b data-k="cert.useSub">Subscription</b> to a real certificate, or choose <b data-k="cert.noHttps">No HTTPS</b> (the subscription address changes and has to be sent to users again). If the certificate is fine, search the user on the <b data-k="nav.logs">Logs</b> page under <b data-k="logs.sub">Subscription access</b>: if there are entries, the <b data-k="logs.result">Result</b> column gives the reason; if there are none, the request never reached this server, so check that the subscription port is open and that the app is not going through another proxy.</dd>
       <dt>The subscription name in the app is wrong?</dt>
       <dd><span data-scope="admin">Set <b data-k="set.subTitle">Profile title</b> under <b data-k="nav.settings">Settings</b> → <b data-k="set.sub">Subscription</b> (resellers set theirs on their Account page; when a reseller leaves both the Profile title and the Page title empty, their users get yours too); without it the page title, the user's remark and the username are used, in that order.</span><span data-scope="reseller">Set <b data-k="set.subTitle">Profile title</b> under <b data-k="nav.account">Account</b> → <b data-k="set.subPage">Subscription page</b>; without it your page title, then the main panel's Profile title and Page title, the user's remark and the username are used, in that order. If your customers should not see the site owner's name, set a Profile title of your own.</span> Shadowrocket and Clash Verge fix the name when the subscription is added, so users must remove and re-add it, or use one-tap import on the landing page.</dd>
       <dt>What do users see after running out or expiring?</dt>
@@ -1641,9 +1793,20 @@
 </div>
 
 </div>
-<footer class="foot">This help follows the panel version. Still stuck? Click <b data-k="support.btn">Feedback / Support</b> at the top right of the panel and ask the author.</footer>
+<footer class="foot">
+  <nav class="foot-links" data-scope="admin" aria-label="Links">
+    <a href="https://github.com/Maoyangui/m-ui" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/Maoyangui/m-ui/releases" target="_blank" rel="noopener">Releases</a>
+    <a href="https://maoyangui.github.io/m-ui/" target="_blank" rel="noopener">Project site</a>
+    <a href="https://maoyangui.github.io/m-ui/demo/" target="_blank" rel="noopener">Live demo</a>
+    <a href="https://t.me/godusevpncn" target="_blank" rel="noopener">Telegram group</a>
+    <a href="https://github.com/Maoyangui/m-ui/issues" target="_blank" rel="noopener">Report a problem</a>
+  </nav>
+  <p><span data-scope="admin">m-ui is open-source software (GPL-3.0). <b data-k="help.btn">Help</b> at the top right of the panel opens this page. </span>This help follows the panel version. Still stuck? Click <b data-k="support.btn">Feedback / Support</b> at the top right of the panel and ask the author.</p>
+</footer>
 </main>
 </div>
 <script src="help.js"></script>
+<script src="support.js" defer></script>
 </body>
 </html>

@@ -6,15 +6,18 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"golang.org/x/net/html"
+
+	"github.com/Maoyangui/m-ui/brand"
 )
 
-// 帮助说明页(assets/help/)放的是写给新手的使用说明,界面上的名字必须和面板一字不差:
+// 帮助说明页(仓库的 help-site/,部署在帮助站)放的是写给新手的使用说明,界面上的名字必须和面板一字不差:
 // 正文里每个界面名都写成 <b data-k="i18n 键">文字</b>,这里逐个对照 i18n.js 里同语言的原文;
 // 只在待合并功能里才有的键要放在 data-pending 范围内(键还不存在时跳过,合并后自动参与核对)。
 // data-lit 标的是界面里写死、不走 i18n 的文字(如快速添加的预设名),要在指定的前端文件里原样出现。
@@ -111,8 +114,8 @@ func TestHelpPageStructure(t *testing.T) {
 	if len(outline[0]) < 60 {
 		t.Errorf("章节太少(%d),解析可能出了问题", len(outline[0]))
 	}
-	for _, f := range []string{"help/help.css", "help/help.js"} {
-		b, err := fs.ReadFile(assets, "assets/"+f)
+	for _, f := range []string{"help.css", "help.js"} {
+		b, err := os.ReadFile(filepath.Join("..", "help-site", f))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -192,60 +195,78 @@ func TestUnauthorizedTellsResellerPanel(t *testing.T) {
 	}
 }
 
-// 帮助页是普通的内嵌静态文件:和面板其它前端文件一样经 assetCache 提供。网页和样式不让浏览器存(no-store),
-// 脚本带内容哈希 ETag、要求每次校验(内容一变 ETag 就变):升级后浏览器不会看到旧说明。
-func TestHelpPageServedWithAssets(t *testing.T) {
-	sub, err := fs.Sub(assets, "assets")
+// 帮助页 0.8.3 起不随面板内嵌:源文件在仓库的 help-site/(部署到 brand.HelpURL)。面板里不再有 help/ 目录;
+// 面板路径下的老地址跳到帮助站(书签不至于 404),只跳到固定的那个站点,不是谁给个参数就往哪跳;
+// 前端的 HELP_BASE、登录页和右上角两个初始链接都和 brand.HelpURL 一致;帮助站自带的图标就是面板的图标。
+func TestHelpMovedToHelpSite(t *testing.T) {
+	if _, err := fs.Stat(assets, "assets/help"); err == nil {
+		t.Fatal("面板里不该再内嵌 help/ 目录(帮助页在 help-site/)")
+	}
+	for _, name := range []string{"zh.html", "en.html", "index.html", "help.css", "help.js", "support.js", "logo.svg", "_headers"} {
+		if _, err := os.Stat(filepath.Join("..", "help-site", name)); err != nil {
+			t.Errorf("help-site/%s 不在: %v", name, err)
+		}
+	}
+	h := helpRedirect("/app/help/")
+	to := func(target string) string {
+		w := httptest.NewRecorder()
+		h(w, httptest.NewRequest(http.MethodGet, target, nil))
+		if w.Code != http.StatusFound {
+			t.Fatalf("%s 应 302,得 %d", target, w.Code)
+		}
+		return w.Header().Get("Location")
+	}
+	for target, want := range map[string]string{
+		"/app/help/zh.html":                              brand.HelpURL + "zh.html",
+		"/app/help/en.html?view=reseller":                brand.HelpURL + "en.html?view=reseller",
+		"/app/help/":                                     brand.HelpURL,
+		"/app/help/index.html?lang=en":                   brand.HelpURL + "?lang=en",
+		"/app/help/help.css":                             brand.HelpURL,
+		"/app/help/..%2f..%2fetc":                        brand.HelpURL,
+		"/app/help/zh.html?x=" + strings.Repeat("a", 80): brand.HelpURL + "zh.html",
+	} {
+		if got := to(target); got != want {
+			t.Errorf("%s → %s,应为 %s", target, got, want)
+		}
+		if got := to(target); !strings.HasPrefix(got, brand.HelpURL) {
+			t.Errorf("%s 跳到了帮助站之外: %s", target, got)
+		}
+	}
+	js, err := fs.ReadFile(assets, "assets/js/app.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	serve := func(fsys fs.FS, path, inm string) *httptest.ResponseRecorder {
-		h := assetCache(fsys, http.StripPrefix("/app", http.FileServer(http.FS(fsys))))
-		r := httptest.NewRequest(http.MethodGet, path, nil)
-		if inm != "" {
-			r.Header.Set("If-None-Match", inm)
-		}
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		return w
+	if !bytes.Contains(js, []byte("export const HELP_BASE = '"+brand.HelpURL+"';")) {
+		t.Errorf("app.js 的 HELP_BASE 要和 brand.HelpURL(%s)一致", brand.HelpURL)
 	}
-	var etag string
-	for _, p := range []string{"/app/help/zh.html", "/app/help/en.html", "/app/help/help.css", "/app/help/"} {
-		w := serve(sub, p, "")
-		if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("ETag") != "" {
-			t.Fatalf("%s 应 200、no-store、不带 ETag,得 %d %q %q", p, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("ETag"))
-		}
-	}
-	for _, p := range []string{"/app/help/help.js"} {
-		w := serve(sub, p, "")
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s 应 200,得 %d", p, w.Code)
-		}
-		if etag = w.Header().Get("ETag"); etag == "" || w.Header().Get("Cache-Control") != "no-cache" {
-			t.Fatalf("%s 缺 ETag 或 no-cache", p)
-		}
-		if w2 := serve(sub, p, etag); w2.Code != http.StatusNotModified {
-			t.Fatalf("%s 带 If-None-Match 应 304,得 %d", p, w2.Code)
-		}
-	}
-	if ct := serve(sub, "/app/help/zh.html", "").Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
-		t.Fatalf("帮助页的 Content-Type 不对:%s", ct)
-	}
-	// 只改帮助页的一个字,整套资源的 ETag 就要变
-	copyFS := fstest.MapFS{}
-	if err := fs.WalkDir(sub, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := fs.ReadFile(sub, p)
-		copyFS[p] = &fstest.MapFile{Data: b}
-		return err
-	}); err != nil {
+	index, err := fs.ReadFile(assets, "assets/index.html")
+	if err != nil {
 		t.Fatal(err)
 	}
-	copyFS["help/zh.html"].Data = append(append([]byte{}, copyFS["help/zh.html"].Data...), ' ')
-	if got := serve(copyFS, "/app/help/zh.html", "").Header().Get("ETag"); got == etag {
-		t.Fatal("帮助页改了,ETag 却没变")
+	if n := bytes.Count(index, []byte(`href="`+brand.HelpURL+`zh.html" target="_blank" rel="noopener"`)); n != 2 {
+		t.Errorf("index.html 里登录页和右上角两个帮助链接的初始地址要指向帮助站,找到 %d 个", n)
+	}
+	if bytes.Contains(index, []byte(`href="help/`)) {
+		t.Error("index.html 里还有指向内嵌帮助页的相对链接")
+	}
+	logo, err := os.ReadFile(filepath.Join("..", "help-site", "logo.svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(bytes.ReplaceAll(logo, []byte("\r\n"), []byte("\n")), bytes.ReplaceAll(brand.SVG, []byte("\r\n"), []byte("\n"))) {
+		t.Error("help-site/logo.svg 要和 brand/logo.svg 是同一个图标")
+	}
+	for _, lang := range []string{"zh", "en"} {
+		b, err := os.ReadFile(filepath.Join("..", "help-site", lang+".html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(b, []byte(`"../`)) {
+			t.Errorf("help-site/%s.html 里还有指向面板目录的相对地址(../)", lang)
+		}
+		if !bytes.Contains(b, []byte(`<script src="support.js" defer></script>`)) {
+			t.Errorf("help-site/%s.html 没有带上客服入口的脚本", lang)
+		}
 	}
 }
 
@@ -255,7 +276,7 @@ var helpExternal = regexp.MustCompile(`^(?i)(https?:)?//`)
 
 func helpDoc(t *testing.T, lang string) *html.Node {
 	t.Helper()
-	b, err := fs.ReadFile(assets, "assets/help/"+lang+".html")
+	b, err := os.ReadFile(filepath.Join("..", "help-site", lang+".html"))
 	if err != nil {
 		t.Fatal(err)
 	}

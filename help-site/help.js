@@ -1,5 +1,6 @@
-// 帮助说明页的交互:目录(窄屏折叠到顶部)、页内搜索、代理视图、语言切换。zh.html 与 en.html 共用,
-// 界面文字都写在各自的 HTML 里(data-* 属性),这里不放任何文案。不请求任何东西,纯本页操作。
+// 帮助站的交互:目录(窄屏折叠到顶部)、页内搜索、代理视图、语言切换、复制安装命令、把页面上的「问 AI 客服」接到小窗。
+// zh.html 与 en.html 共用,界面文字都写在各自的 HTML 里(data-* 属性),这里不放任何文案。不请求任何东西,纯本页操作
+// (小窗和它的联网在 support.js 里:后台开着才有;这里只在它在的时候调 window.MUISupport.open)。
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -195,8 +196,11 @@
     } catch (e) { /* 高亮只是锦上添花,浏览器不支持时照样过滤 */ }
   }
 
+  var askBtn = status.querySelector('.status-ask');
   function resetSearch() {
     searching = false;
+    root.classList.remove('searching');
+    if (askBtn) askBtn.hidden = true;
     clearMarks();
     status.hidden = true;
     chapters.forEach(function (c) { c.hidden = false; sectionsOf(c).forEach(function (s) { s.hidden = false; }); });
@@ -212,6 +216,7 @@
     clearBtn.hidden = !q;
     if (!terms.length) { resetSearch(); return; }
     searching = true;
+    root.classList.add('searching');
     clearMarks();
     var hits = 0, marked = [];
     var hit = function (b) { return terms.every(function (t) { return b.text.indexOf(t) >= 0; }); };
@@ -244,6 +249,8 @@
     // 只命中一处时用单数的写法(英文);占位符用 split / join 换,搜索词里的 $& 之类原样显示
     var tpl = !hits ? status.getAttribute('data-none') : (hits === 1 && status.getAttribute('data-found-one')) || status.getAttribute('data-found');
     status.querySelector('span').textContent = tpl.split('{n}').join(String(hits)).split('{q}').join(q.trim());
+    // 一处都没搜到:AI 客服开着的话,给一个「问 AI 客服」(把搜的词带进输入框,不替用户发)
+    if (askBtn) { askBtn.hidden = hits > 0; askBtn.setAttribute('data-ask', q.trim()); }
     current = null;
     window.scrollTo(0, 0);
     spy();
@@ -259,7 +266,45 @@
   });
   var clearSearch = function () { input.value = ''; runSearch(''); input.focus(); };
   clearBtn.addEventListener('click', clearSearch);
-  status.querySelector('button').addEventListener('click', clearSearch);
+  status.querySelector('.status-clear').addEventListener('click', clearSearch);
+
+  // ---- 复制(介绍区的安装命令):按钮的 data-copy 是要复制的那一块的 id ----
+  each(document.querySelectorAll('[data-copy]'), function (btn) {
+    var label = btn.textContent, back = null;
+    var done = function () {
+      btn.textContent = btn.getAttribute('data-done') || label;
+      btn.classList.add('done');
+      clearTimeout(back);
+      back = setTimeout(function () { btn.textContent = label; btn.classList.remove('done'); }, 1600);
+    };
+    btn.addEventListener('click', function () {
+      var src = document.getElementById(btn.getAttribute('data-copy'));
+      if (!src) return;
+      var text = src.textContent.trim();
+      // 旧浏览器、非 https:退回选中再复制
+      var fallback = function () {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { if (document.execCommand('copy')) done(); } catch (e) { /* 复制不了就算了,命令就在眼前,可以手选 */ }
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback);
+      else fallback();
+    });
+  });
+
+  // ---- 「问 AI 客服」:带 data-ai-open 的入口(只在小窗在的时候显示)点了打开小窗;带 data-ask 的把那句话填进输入框 ----
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-ai-open]') : null;
+    if (!b || !window.MUISupport) return;
+    e.preventDefault();
+    window.MUISupport.open(b.getAttribute('data-ask') || '');
+  });
   // 和面板一样:按 / 聚焦搜索框
   document.addEventListener('keydown', function (e) {
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) {
@@ -269,6 +314,9 @@
     }
     if (e.key === 'Escape' && toc.classList.contains('open')) setTocOpen(false);
   });
+
+  // 记住这次看的是哪种语言:直接打开站点首页(index.html)时按它跳
+  try { localStorage.setItem('m-ui-lang', /^zh/i.test(document.documentElement.lang || '') ? 'zh' : 'en'); } catch (e) {}
 
   // ---- 切换语言:带上视图参数和当前所在的小节 ----
   var langLink = document.getElementById('lang-link');

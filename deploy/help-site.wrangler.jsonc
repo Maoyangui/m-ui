@@ -1,0 +1,18 @@
+// m-ui 帮助站(https://help.godusevpn.org/):纯静态,放在 Cloudflare 的静态托管上(Pages 现在并入了 Workers:只有静态文件,没有脚本)。
+// 内容是仓库的 help-site/ 目录;响应头在 help-site/_headers;help-site/.assetsignore 里列的文件不上传。
+// 部署(改了帮助页之后):  npx wrangler deploy -c deploy/help-site.wrangler.jsonc
+// 域名由 Cloudflare 自动配好(解析和证书);换域名见 help-site/README.md。
+{
+  "name": "m-ui-help",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "../help-site",
+    // /zh.html → /zh(面板里的链接带 .html,跳一下就到;查询参数和 #锚点 都带着)
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "help.godusevpn.org", "custom_domain": true }],
+  // 只在自己的域名下提供:小窗的接口只认 help.godusevpn.org 这个来源,别的地址上是一份没有客服的重复站点
+  "workers_dev": false,
+  "preview_urls": false
+}

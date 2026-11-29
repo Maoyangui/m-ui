@@ -2,12 +2,13 @@
 <h1 align="center">m-ui</h1>
 <p align="center">An embedded <a href="https://github.com/SagerNet/sing-box">sing-box</a> control plane for self-hosted and multi-server deployments · one Go binary · lines instead of inbound/outbound/route · every apply is dry-run and rolled back on failure · one master for all your servers</p>
 <p align="center"><sub>m-ui · sing-box panel by <a href="https://github.com/Maoyangui">Maoyangui</a> · Go · Linux · GPL-3.0 — not related to other projects named “m-ui”</sub></p>
-<p align="center"><a href="README.md">中文</a> · <b>English</b> · <a href="https://maoyangui.github.io/m-ui/">Docs</a> · <a href="https://maoyangui.github.io/m-ui/demo/">Live demo</a> · <a href="#architecture">Architecture</a> · <a href="https://github.com/Maoyangui/m-ui/releases">Download</a></p>
+<p align="center"><a href="README.md">中文</a> · <b>English</b> · <a href="https://help.godusevpn.org/en.html">Help</a> · <a href="https://maoyangui.github.io/m-ui/">Docs</a> · <a href="https://maoyangui.github.io/m-ui/demo/">Live demo</a> · <a href="#architecture">Architecture</a> · <a href="https://github.com/Maoyangui/m-ui/releases">Download</a></p>
 <p align="center">
   <a href="https://github.com/Maoyangui/m-ui/actions/workflows/ci.yml"><img src="https://github.com/Maoyangui/m-ui/actions/workflows/ci.yml/badge.svg" alt="tests"></a>
   <a href="https://github.com/Maoyangui/m-ui/actions/workflows/install-test.yml"><img src="https://github.com/Maoyangui/m-ui/actions/workflows/install-test.yml/badge.svg" alt="install smoke test"></a>
   <a href="https://github.com/Maoyangui/m-ui/releases/latest"><img src="https://img.shields.io/github/v/release/Maoyangui/m-ui?label=release" alt="latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Maoyangui/m-ui" alt="GPL-3.0"></a>
+  <a href="https://help.godusevpn.org/en.html"><img src="https://godusevpn.org/api/support/help-badge?lang=en" alt="help and docs" height="20"></a>
 </p>
 
 ---
@@ -18,7 +19,9 @@
 bash <(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh)
 ```
 
-Then open `http://<server-ip>:2053/app/`, default login `admin / admin` (change it on the Admin page right after). **No domain needed**: the dashboard's Get started card takes three steps (change the password → create a line, VLESS + Reality by default, no certificate → add a user and share the subscription), and a few minutes later you have a working line. See [Installation](#installation) and [Quick start](#quick-start).
+Then open the panel at the address printed on screen (pressing Enter through the installer gives `https://<server-ip>:2053/app/` with the login `admin / admin`; change it on the Admin page right after). Without a domain the panel uses a self-signed certificate, so the browser warns the first time. That is normal for a self-signed certificate and the connection is still encrypted: choose "Advanced" → "Proceed". **No domain needed**: the dashboard's Get started card takes three steps (change the password → create a line, VLESS + Reality by default, no certificate → add a user and share the subscription), and a few minutes later you have a working line. See [Installation](#installation) and [Quick start](#quick-start).
+
+**New here?** Start with the [help site](https://help.godusevpn.org/en.html): what m-ui is, how to install it, how to create your first line and how to hand out a subscription, step by step. When something goes wrong later, look it up there by symptom first.
 
 **Want to look before you install?** The [live demo](https://maoyangui.github.io/m-ui/demo/) is the real panel interface running on sample data: no login, no backend, click anything, refresh to reset. Append `--dry-run` to the install command to see which files it would write first.
 
@@ -188,7 +191,29 @@ Not root? Use the piped form:
 curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh | sudo bash
 ```
 
-The script detects the architecture, downloads the latest release from GitHub, installs `/usr/local/bin/m-ui`, keeps data in `/etc/m-ui/` and registers `m-ui.service`. It prints the panel URL and default credentials when done.
+The script detects the architecture, downloads the latest release from GitHub, installs `/usr/local/bin/m-ui`, keeps data in `/etc/m-ui/` and registers `m-ui.service`.
+
+On a first installation the script asks a few questions (only real keyboard input counts — it waits as long as it takes and never skips a question by itself):
+
+- **Admin username and password**: Enter = the default `admin` / `admin` (the panel keeps reminding you to change it). The password is not echoed and is asked twice.
+- **Domain**: Enter = a self-signed certificate (works without a domain). With a domain, the script first checks that it resolves to this server and that port 80 is free, then a Let's Encrypt certificate is issued after start-up
+  and used for lines, the panel, the reseller panel and subscriptions (changeable later on the Certificate page). If issuance fails the reason is shown and the panel stays reachable with the self-signed certificate.
+- **System firewall**: asked only when a system firewall (ufw, firewalld, ...) is blocking the ports.
+
+So a freshly installed panel is on **HTTPS** from the start. The self-signed certificate is not used for the subscription port (clients verify the certificate when fetching a subscription, so a self-signed one would make every update fail): subscriptions stay on HTTP until a real certificate is issued.
+When done, the script prints the panel URL, which kind of certificate is in use and the username. Running the installer again is an upgrade: no questions, accounts and certificates untouched.
+
+With the piped form `curl … | sudo bash`, sudo on some systems does not pass keyboard input to the script: the script first asks you to press Enter once and aborts if nothing arrives (nothing has been installed at that point) —
+use the first form above, or pass the answers as flags. For unattended installs (automation, cloud-init) add `--yes`; everything not given takes its default:
+
+```bash
+bash install.sh --yes                                         # all defaults: admin / admin, self-signed certificate
+bash install.sh --yes --admin-user boss --admin-pass 'password' --domain panel.example.com --email me@example.com   # account and domain given, defaults for the rest
+bash install.sh --self-signed                                 # do not ask for a domain
+bash install.sh --http                                        # no HTTPS (the panel on http, as before 0.8.3)
+```
+
+The environment variables `MUI_ADMIN_USER`, `MUI_ADMIN_PASS`, `MUI_DOMAIN` and `MUI_EMAIL` work too (a password given through the environment does not show up in the process list).
 
 Specific version or offline:
 
@@ -202,10 +227,13 @@ When installing from GitHub Releases (no argument, or a version), the script fir
 
 ### First login
 
-- Panel: `http://<server-ip>:2053/app/`
-- Default account: `admin` / `admin`
+- Panel: `https://<server-ip>:2053/app/` (the domain, if you gave one during installation and issuance succeeded)
+- Account: the one you set during installation; `admin` / `admin` if you just pressed Enter
 
-A banner keeps reminding you until the default password is changed; do it on the **Admin** page right away. Port, path and credentials can also be changed from the SSH menu (`m-ui`).
+With the self-signed certificate the browser warns the first time ("Not secure" or "Your connection is not private"): choose "Advanced" → "Proceed". Browsers only trust certificates issued by a certificate authority and warn about an unknown issuer; the connection is still encrypted and nothing is wrong with the panel or the server, and the sign-in box says the same. To check that it really is your server, run `m-ui` over SSH: the top of the menu shows the beginning of the certificate's SHA-256 fingerprint. Once you have a domain, issue a real certificate on the Certificate page and the warning goes away.
+While the password is still the default, a banner keeps reminding you; change it on the **Admin** page right away. Port, path and credentials can also be changed from the SSH menu (`m-ui`).
+
+**Help** at the top right of the panel opens the help site <https://help.godusevpn.org/> (no longer embedded in the panel since 0.8.3; its source is in [help-site/](help-site/)).
 
 The panel UI is available in Chinese and English (switch at the bottom of the sidebar). The SSH menu and install script are currently Chinese only.
 
@@ -216,6 +244,10 @@ m-ui update     # or pick "更新到最新版" (update to latest) in the m-ui me
 ```
 
 or run the one-line installer again. Upgrades replace the binary and restart; database, certificates and backups are untouched. From v0.8.1 on, update packages carry the publisher's signature: the one-click update in the panel, `m-ui update` and the install script all verify it first — an update that does not verify is not installed and the running binary is left alone. Upgrading from an older version needs no preparation.
+
+Upgrading to v0.8.3: an existing panel keeps its scheme (HTTP stays HTTP; for HTTPS, issue or self-sign a certificate on the Certificate page and apply it to the panel).
+Nodes need 0.8.3 before the master's Servers page can check and update them or give them their own Reality handshake target (older versions lack those endpoints, and the page says so).
+The WARP upstream created by the panel is switched to TCP only automatically (the official WARP local proxy never accepted UDP, so nothing changes for users — it just stops producing piles of refusal logs).
 
 With nodes, **upgrade the nodes first, then the master**: once the master uses a newer feature, a node that is too old rejects the whole sync and keeps serving its last configuration until it is upgraded, and a failover standby older than the master keeps its place but gets no new data replicas. If the panel, reseller panel or external API sits behind a reverse proxy (Nginx, Caddy, ...): from v0.7.17 ten wrong external API tokens pause that source for 5 minutes (panel logins already had this), and without configuration every request comes from the proxy itself, so one caller getting it wrong locks everyone out; after upgrading, enter the proxy addresses in Settings → Panel → **Trusted reverse proxies** (`127.0.0.1, ::1` for a proxy on the same server; see [docs/API.md](docs/API.md)). After upgrading to v0.7.17 **master failover is off by default**; turn it on in the master's Settings → Master failover if you want it (see [Master failover and Set as master](#master-failover-and-set-as-master)); left off, nothing changes. Also from v0.7.17, sing-box subscriptions get a latency-tested group per line too, and external nodes with the same name as a line become "X 2", so users who had picked one in their client need to pick it again (see [External nodes](#external-nodes)).
 
@@ -574,7 +606,7 @@ These are current design limits, not faults; they may improve later.
 
 **Clients can't connect but the subscription refreshes fine.** Usually the client's local DNS resolves the domain wrongly. m-ui writes the server IP into subscriptions by default (domain only as SNI); ask users to refresh once. Look for the user's IP under "Recent inbound connections" on the dashboard: under the "Connections" filter, it connected; under the "Handshake failed" filter, the certificate, SNI, REALITY settings or password are wrong (or the user is disabled, expired or over quota). In neither does not prove packets never arrived: hysteria2 / tuic handshake failures (certificate, SNI, obfuscation password), connections to REALITY lines that close at once or are not TLS, TLS failures inside ws / grpc transports, shadowsocks / socks / http / mixed lines and older nodes are not recorded. Capturing packets on the server is the most reliable check (`tcpdump -ni any port <port>`, `udp port` for hysteria2 / tuic, plus `udp portrange <from>-<to>` for the hopping range when port hopping is on); for TCP lines you can also set the log level to info on the Logs page and look for `inbound connection from`.
 
-**Can I run without a domain?** Yes. Generate a self-signed cert with the IP; subscriptions carry "allow insecure". Issue a real cert later and users just refresh.
+**Can I run without a domain?** Yes. From 0.8.3 the installer uses a self-signed certificate when you just press Enter (lines and the panel use it, subscriptions stay on HTTP) and nodes in subscriptions carry "allow insecure"; on a panel upgraded from an older version, generate a self-signed cert with the IP on the certificate page. Issue a real cert later and users just refresh.
 
 **Changed the port / listen address and the page didn't move?** The main panel switches its listener in place a second or two after you save, and the browser follows once the new address answers; if it never does, the firewall (security group) probably doesn't allow the new port, the certificate isn't trusted, or the domain doesn't point here yet. A node's panel port and certificate don't switch on their own (the master reaches the node through that address): update the API URL on the master's Servers page first, then click Restart m-ui at the top of the node's Settings page, or run `m-ui restart` over SSH. Certificate renewal needs no restart either — not even for the data plane: sing-box watches the certificate files and swaps them without dropping connections. Ports are validated on save (1-65535, and the three services cannot share one), so a typo fails immediately instead of leaving the panel unable to start after the next restart.
 

@@ -76,6 +76,7 @@ func (s *Server) StartReseller() error {
 	mux.HandleFunc(api+"self/", s.rauth(s.handleResellerSelfSub))
 	mux.HandleFunc(api+"v1/", s.handleResellerPublicAPI) // 代理自己的外部 API:令牌鉴权,作用域限定为该代理
 	mux.HandleFunc(base+"logo.svg", brand.ServeLogo)
+	mux.HandleFunc(base+"help/", helpRedirect(base+"help/"))
 	mux.HandleFunc(base+"support", s.handleSupport)
 	mux.HandleFunc(base+"support/qr", s.handleSupportQR)
 	mux.HandleFunc(base+"support/donors", s.handleSupportDonors)
@@ -156,9 +157,9 @@ func (s *Server) StopReseller() error {
 }
 
 // resellerUnauthorized 代理面板的"未登录":带上 scope,登录页还没有 status 时也认得出这是代理面板
-// (右上角的「帮助说明」直接打开代理视图,见 app.js helpLink)。主面板的 401 不带它。
-func resellerUnauthorized(w http.ResponseWriter) {
-	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "未登录", "scope": "reseller"})
+// (右上角的「帮助说明」直接打开代理视图,见 app.js helpLink)。主面板的 401 不带它。用的是自签证书时还带 selfSigned(见 login_tls_note.go)。
+func (s *Server) resellerUnauthorized(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusUnauthorized, s.unauthorizedBody(r, true))
 }
 
 // rauth 代理面板鉴权:必须是代理会话;还没设密码的会话只放行状态与设密码。
@@ -170,12 +171,12 @@ func (s *Server) rauth(next http.HandlerFunc) http.HandlerFunc {
 		}
 		c, err := r.Cookie(resellerCookie)
 		if err != nil {
-			resellerUnauthorized(w)
+			s.resellerUnauthorized(w, r)
 			return
 		}
 		sess, ok := s.getSession(c.Value)
 		if !ok || sess.reseller == 0 || !s.sessionCredentialValid(c.Value, sess) {
-			resellerUnauthorized(w)
+			s.resellerUnauthorized(w, r)
 			return
 		}
 		var rs model.Reseller

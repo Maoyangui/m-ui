@@ -314,6 +314,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc(api+"ha", s.auth(s.handleHA))              // 主机容灾与设为主机:设置与状态
 	mux.HandleFunc(api+"ha/", s.handleHASub)                  // 内部按动作分别做会话 / HMAC(副机之间)鉴权
 	mux.HandleFunc(base+"logo.svg", brand.ServeLogo)
+	mux.HandleFunc(base+"help/", helpRedirect(base+"help/"))
 	mux.HandleFunc(base+"support", s.handleSupport)
 	mux.HandleFunc(base+"support/qr", s.handleSupportQR)
 	mux.HandleFunc(base+"support/donors", s.handleSupportDonors)
@@ -680,7 +681,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 		}
 		c, err := r.Cookie(sessionCookie)
 		if err != nil || !s.validSession(c.Value) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "未登录"})
+			writeJSON(w, http.StatusUnauthorized, s.unauthorizedBody(r, false))
 			return
 		}
 		s.touchSession(c.Value)

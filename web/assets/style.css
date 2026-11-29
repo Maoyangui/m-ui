@@ -137,6 +137,11 @@ b, strong { font-weight: 600; }
 .login-card .btn.block { height: 40px; margin-top: .35rem; font-size: var(--fs-md); }
 .login-card .field input { height: 40px; }
 .login-card .err:empty { min-height: 0; }
+/* 自签证书的说明(只在浏览器看到的是这台的自签证书时出现):一行结论,点开是解释 */
+.login-tls { margin-top: -.2rem; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); font-size: var(--fs-sm); line-height: 1.6; }
+.login-tls > summary { padding: .5rem .7rem; cursor: pointer; list-style-position: inside; }
+.login-tls > summary:hover { color: var(--text); }
+.login-tls > p { margin: 0; padding: 0 .7rem .6rem; }
 
 /* ===== 外壳:侧栏 + 顶栏 + 内容 ===== */
 .shell { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100vh; }

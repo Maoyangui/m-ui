@@ -5,27 +5,81 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<title>帮助说明 · m-ui</title>
-<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<title>m-ui 帮助:安装、上手与排错</title>
+<meta name="description" content="m-ui 是开源的自建代理面板(内嵌 sing-box):一条命令安装,线路、用户、订阅、证书、备份和多台服务器都在网页里管。这里从安装讲到发出第一个订阅,遇到问题也在这里找答案。">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="help.css">
-<script>try{var m=localStorage.getItem('m-ui-theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}if(/[?&]view=reseller(&|$)/.test(location.search))document.documentElement.classList.add('rv')</script>
+<script>try{var q=/[?&]theme=(light|dark)(&|$)/.exec(location.search),m=q?q[1]:localStorage.getItem('m-ui-theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}if(/[?&]view=reseller(&|$)/.test(location.search))document.documentElement.classList.add('rv')</script>
 </head>
 <body>
 <header class="head">
-  <a class="brand" href="#top"><img src="../logo.svg" alt=""><span>m-ui 帮助说明</span><span class="badge rv-only">代理面板</span></a>
+  <a class="brand" href="#top"><img src="logo.svg" alt=""><span>m-ui 帮助说明</span><span class="badge rv-only">代理面板</span></a>
   <span class="grow"></span>
   <button class="toc-btn" id="toc-btn" type="button" aria-controls="toc" aria-expanded="false">目录 ▾</button>
   <label class="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="搜索帮助(按 / 键)" aria-label="搜索帮助" autocomplete="off" spellcheck="false"><button class="clear" id="q-clear" type="button" aria-label="清除搜索" hidden>✕</button></label>
-  <nav class="links"><a id="lang-link" href="en.html" hreflang="en" lang="en">English</a><a href="../">返回面板</a></nav>
+  <nav class="links"><button type="button" class="ask-ai ai-only" data-ai-open><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span>问 AI</span></button><a id="lang-link" href="en.html" hreflang="en" lang="en">English</a><a href="https://github.com/Maoyangui/m-ui" target="_blank" rel="noopener">GitHub</a></nav>
 </header>
 <div class="wrap">
 <nav class="toc" id="toc" aria-label="目录"><div id="toc-list"></div></nav>
 <main class="doc" id="doc">
-<div class="intro" id="top">
-  <h1><span class="av-only">m-ui 帮助说明</span><span class="rv-only">代理面板帮助说明</span></h1>
+<div class="hero" data-scope="admin">
+  <p class="eyebrow"><img src="logo.svg" alt="" width="30" height="24"><span>开源 · 装在自己的服务器上 · 内嵌 sing-box</span></p>
+  <h1>m-ui:自己搭的代理面板</h1>
+  <p class="hero-lead">一条命令装好,线路、用户、订阅、证书、备份和多台服务器都在网页里管,不用手写配置文件。这一页从安装讲到发出第一个订阅;用的时候遇到问题,也在这里找答案。</p>
+  <div class="install">
+    <div class="install-bar"><span>SSH 登录服务器,用 root 执行(Debian / Ubuntu 等带 systemd 的 Linux)</span><button type="button" class="copy" data-copy="install-cmd" data-done="已复制">复制</button></div>
+    <pre id="install-cmd"><code>bash &lt;(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh)</code></pre>
+    <p class="install-note">安装时一路回车就行:默认账号 <code>admin</code> / <code>admin</code>,没有域名就用自签证书。装完按屏幕上打印的地址打开面板;浏览器第一次会提示「不安全」,那是自签证书的正常现象,点「高级」→「继续前往」。<a href="#install">安装时会问什么、怎么自动安装</a></p>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="#install">开始上手</a>
+    <button type="button" class="btn ai ai-only" data-ai-open><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span>问 AI 客服</span></button>
+    <a class="btn" href="https://maoyangui.github.io/m-ui/demo/" target="_blank" rel="noopener">先看在线演示</a>
+    <a class="btn" href="https://github.com/Maoyangui/m-ui" target="_blank" rel="noopener">GitHub</a>
+  </div>
+  <div class="paths">
+    <div class="path">
+      <h2>第一次用</h2>
+      <ol>
+        <li><a href="#install">安装</a><span>一条命令,几分钟</span></li>
+        <li><a href="#first-login">第一次登录</a><span>打开面板,改掉默认密码</span></li>
+        <li><a href="#five-steps">建线路、建用户</a><span>概览页三步做完</span></li>
+        <li><a href="#sub-import">把订阅发给用户</a><span>浏览器打开,一键导入客户端</span></li>
+      </ol>
+    </div>
+    <div class="path">
+      <h2>想做这件事</h2>
+      <ul class="tags">
+        <li><a href="#nodes-add">接入一台副机</a></li>
+        <li><a href="#cert-add">给域名签证书</a></li>
+        <li><a href="#warp">用 WARP 解锁</a></li>
+        <li><a href="#line-forwards">加中转入口</a></li>
+        <li><a href="#users-renew">续费、换套餐</a></li>
+        <li><a href="#rs-create">开代理(分销)</a></li>
+        <li><a href="#bk-migrate">备份、换服务器</a></li>
+        <li><a href="#update">更新到新版本</a></li>
+        <li><a href="#tg-setup">Telegram 通知</a></li>
+        <li><a href="#api">对接商城(API)</a></li>
+      </ul>
+    </div>
+    <div class="path">
+      <h2>遇到问题</h2>
+      <ul class="rows">
+        <li><a href="#faq-connect">节点连不上</a></li>
+        <li><a href="#faq-panel">面板打不开、忘了密码</a></li>
+        <li><a href="#faq-sub">订阅更新失败、名字不对</a></li>
+        <li><a href="#nodes-off">副机显示离线</a></li>
+        <li><a href="#cli">不知道卡在哪:<code>m-ui doctor</code></a></li>
+      </ul>
+      <p class="path-foot">还没解决:<button type="button" class="linkish ai-only" data-ai-open>问 AI 客服</button><a href="https://t.me/godusevpncn" target="_blank" rel="noopener">Telegram 群</a><a href="https://github.com/Maoyangui/m-ui/issues" target="_blank" rel="noopener">提 Issue</a></p>
+    </div>
+  </div>
+</div>
+<div class="intro">
+  <h1 class="rv-only">代理面板帮助说明</h1>
   <p>按目录找功能(手机上点右上角的「目录」),或者用上面的搜索框。灰框里的字和面板上的按钮、标题一模一样,照着找、照着点就行。<span class="rv-only">这里只列代理面板用得上的内容。</span></p>
 </div>
-<div class="status" id="status" hidden data-found="找到 {n} 处相关内容" data-none="没有找到「{q}」。换个说法试试,比如功能名或按钮上的字。"><span></span><button type="button">清除搜索</button></div>
+<div class="status" id="status" hidden data-found="找到 {n} 处相关内容" data-none="没有找到「{q}」。换个说法试试,比如功能名或按钮上的字。"><span></span><button type="button" class="status-clear">清除搜索</button><button type="button" class="status-ask ai-only" data-ai-open hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg><span>问 AI 客服</span></button></div>
 <div class="parts">
 
 <div class="part" data-title="开始">
@@ -48,17 +102,41 @@
     </ul>
   </section>
 
+  <section class="sec" id="install" data-scope="admin">
+    <h3>安装</h3>
+    <p class="lede">一台 Linux 服务器(amd64 或 arm64,带 systemd:Debian 11+、Ubuntu 20.04+ 等),用 root 执行一条命令。</p>
+    <ol class="steps">
+      <li>SSH 登录服务器,执行:<pre><code>bash &lt;(curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh)</code></pre>不是 root 用户时,先执行 <code>sudo -i</code> 变成 root 再跑上面这条;也可以用 <code>curl -fsSL https://raw.githubusercontent.com/Maoyangui/m-ui/main/deploy/install.sh | sudo bash</code>。</li>
+      <li>脚本会问几件事,都可以直接回车:
+        <ul>
+          <li><b>管理员用户名、密码</b>:回车 = 默认的 <code>admin</code> / <code>admin</code>(登录后面板会一直提醒修改)。密码输入时不显示,要输两遍。</li>
+          <li><b>域名</b>:回车 = 用自签证书,没有域名也能用。填了域名(先把它解析到这台,80 端口要空着)就签一张正式证书,线路、面板、代理面板、订阅都用它;签不下来会说明原因,面板仍用自签证书照常能进。</li>
+          <li><b>系统防火墙</b>:检测到 ufw、firewalld 这类系统防火墙在拦端口时,问要不要放开。</li>
+        </ul>
+      </li>
+      <li>装完屏幕上会打印面板地址、用的是哪种证书和用户名。到云服务器的安全组里放行面板 <code>2053/tcp</code>、订阅 <code>2056/tcp</code>,以及之后建的线路端口,然后按下一节 <a href="#first-login">第一次登录</a> 打开面板。</li>
+    </ol>
+    <div class="tip"><b>不想被问(脚本、cloud-init 里装)</b>命令后面加 <code>--yes</code>,没给的都按默认;要设账号、域名,就和它一起用参数给上:<code>--yes --admin-user 用户名 --admin-pass 密码 --domain 域名 --email 邮箱</code>。另有 <code>--self-signed</code>(不问域名,直接自签)、<code>--http</code>(不要 HTTPS)。密码还可以放在环境变量 <code>MUI_ADMIN_PASS</code> 里,不会出现在进程列表里。</div>
+    <div class="pit"><b>常见坑</b><ul>
+      <li>用 <code>curl … | sudo bash</code> 时提示按回车、按了却直接退出:有的系统上 sudo 不把键盘输入传给脚本,这时什么都还没装。先 <code>sudo -i</code> 变成 root 再用第一种写法,或者加 <code>--yes</code> 和上面的参数把答案给全。</li>
+      <li>服务器连不上 GitHub(比如只有 IPv6):在能上 GitHub 的电脑上下好 <code>install.sh</code> 和对应架构的安装包,传到服务器后执行 <code>bash install.sh ./m-ui-linux-amd64.tar.gz</code>(arm64 的换成 arm64 那个包)。</li>
+      <li>再跑一次安装脚本就是升级:不再提问,账号、证书、数据都不动。要卸载,执行 <code>m-ui</code> 进菜单选「卸载 m-ui」。</li>
+      <li>没有 systemd 的系统(Alpine 等)装不了。</li>
+    </ul></div>
+  </section>
+
   <section class="sec" id="first-login" data-scope="admin">
     <h3>第一次登录</h3>
-    <p class="lede">装好后用浏览器打开面板,第一件事是把默认密码改掉。</p>
+    <p class="lede">装好后用浏览器打开面板;账号还是默认的,第一件事就是把密码改掉。</p>
     <ol class="steps">
-      <li>打开 <code>http://服务器IP:2053/app/</code>(端口和路径以安装结束时打印的为准)。</li>
-      <li>用默认账号 <code>admin</code> / <code>admin</code> 登录。</li>
+      <li>打开 <code>https://服务器IP:2053/app/</code>(地址以安装结束时打印的为准)。安装时没填域名的,面板用的是自签证书:浏览器第一次打开会提示「不安全」(或「您的连接不是私密连接」),点「高级」→「继续前往」就行 —— 这是自签证书的正常现象,不是面板或服务器有问题(见 <a href="#faq-panel">常见问题</a>);安装时填了域名的,直接是正式证书。</li>
+      <li>用安装时设的用户名和密码登录;安装时一路回车的,是默认账号 <code>admin</code> / <code>admin</code>。</li>
       <li>顶部红条提示还是默认密码:点 <b data-k="alert.changeNow">立即修改</b>,到 <b data-k="nav.admin">管理员</b> 页的 <b data-k="adm.account">登录账号</b> 卡片点 <b data-k="adm.accountEdit">修改用户名 / 密码</b>,在弹出的框里填 <b data-k="set.oldPass">原密码</b> 和 <b data-k="set.newPass">新密码</b>(用户名可以顺便改),点 <b data-k="set.updateAdmin">更新账号</b>,然后用新密码重新登录。</li>
     </ol>
     <div class="pit"><b>常见坑</b><ul>
-      <li>只打开 <code>http://服务器IP:2053/</code> 会是 404,这是故意的:不把面板路径告诉扫端口的人。地址要带上完整路径。</li>
-      <li>打不开:先看云服务器的安全组 / 防火墙有没有放行 2053/tcp。</li>
+      <li>只打开 <code>https://服务器IP:2053/</code> 会是 404,这是故意的:不把面板路径告诉扫端口的人。地址要带上完整路径。</li>
+      <li>打不开:先看云服务器的安全组 / 防火墙有没有放行 2053/tcp;再看是不是用 <code>http://</code> 开的 —— 0.8.3 起新装的面板默认就是 https(从旧版本升级上来的不变,原来是什么还是什么)。</li>
+      <li>想核对自签证书是不是自己这台的:SSH 执行 <code>m-ui</code>,顶上写着这张证书 SHA-256 指纹的开头,和浏览器里看到的对一下。有域名的话在 <b data-k="nav.cert">证书</b> 页签一张正式证书,就不再提示。</li>
       <li>忘了地址或密码:SSH 登录服务器执行 <code>m-ui</code>:菜单顶上那一行就是面板地址,选「重置管理员密码」换密码。面板打不开又不知道卡在哪,执行 <code>m-ui doctor</code>(一键体检)。</li>
     </ul></div>
   </section>
@@ -68,7 +146,7 @@
     <p class="lede">概览页的 <b data-k="guide.title">开始使用</b> 就是这三步,点卡片上每一步的按钮直接做,做完就有一条能用的线路。用不着的话点 <b data-k="guide.skip">跳过</b>,以后不再提示。</p>
     <ol class="steps">
       <li><b>改默认密码</b>(见上一节)。</li>
-      <li><b>建一条线路</b>:点 <b data-k="guide.lineBtn">一键建线路</b>,新建框里已经选好 VLESS + Reality、填好端口和密钥,不用证书也不用域名,直接保存。也可以在 <b data-k="nav.lines">线路</b> 页 → <b data-k="line.quick">快速添加</b> 选别的协议;Hysteria2、AnyTLS 这些要证书:到 <b data-k="nav.cert">证书</b> 页 → <b data-k="cert.add">添加证书</b>,有域名选 <b data-k="cert.srcAcme">有域名(自动签发)</b>,没有域名选 <b data-k="cert.srcSelf">无域名(自签)</b>,点 <b data-k="cert.selfsign">生成自签证书</b>。详见 <a href="#lines">线路与协议</a>、<a href="#cert">证书</a>。</li>
+      <li><b>建一条线路</b>:点 <b data-k="guide.lineBtn">一键建线路</b>,新建框里已经选好 VLESS + Reality、填好端口和密钥,不用证书也不用域名,直接保存。也可以在 <b data-k="nav.lines">线路</b> 页 → <b data-k="line.quick">快速添加</b> 选别的协议;Hysteria2、AnyTLS 这些要证书:0.8.3 起新装的面板,安装时已经备好一张线路默认证书(一路回车的是自签证书,填了域名的是正式证书),直接建就行;从旧版本升级上来、证书页还空着的,到 <b data-k="nav.cert">证书</b> 页 → <b data-k="cert.add">添加证书</b>,有域名选 <b data-k="cert.srcAcme">有域名(自动签发)</b>,没有域名选 <b data-k="cert.srcSelf">无域名(自签)</b>,点 <b data-k="cert.selfsign">生成自签证书</b>。详见 <a href="#lines">线路与协议</a>、<a href="#cert">证书</a>。</li>
       <li><b>建用户、发订阅</b>:点 <b data-k="guide.userBtn">建用户</b>,填用户名和额度,保存;从这里点开时 <b data-k="user.f.lines">可用线路</b> 已经全勾上。第一个用户建好后直接打开详情(以后点用户名打开),<b data-k="user.subscription">订阅</b> 下面有两个地址,把不带 <code>?format=</code> 的那个(通用地址)发给用户:用浏览器打开是他自己的落地页,能一键导入客户端;客户端来拉时按类型给格式(见 <a href="#users-sub">订阅地址、二维码与临时共享</a>)。</li>
     </ol>
     <div class="tip"><b>要当副机,或者以前用过 m-ui</b>这台要当副机:在 <b data-k="nav.settings">设置</b> 里打开 <b data-k="set.roleSwitch">作为副服务器运行</b>,再到主机上添加它(见 <a href="#nodes-add">接入一台副机</a>);副机不出这份指引,线路和用户都在主机上建。以前用过 m-ui:到 <b data-k="nav.backup">备份</b> 页 <b data-k="bk.restore">还原</b> 以前的备份,就是原样的一套;安装时也可以直接带上备份(<code>--restore 备份.zip</code>)或旧面板的数据库(<code>--import 旧库.db</code>),线路、用户都在,这份指引不会出现。</div>
@@ -191,10 +269,47 @@
       <li><b data-k="nav.nodes">服务器</b> 页的 <b data-k="reach.col">大陆连通</b> 一列显示结果:点格子看明细,点 <b data-k="reach.checkAll">检测大陆连通</b> 一次测全部。</li>
       <li>结果怎么看:<b data-k="reach.v.ok">正常</b>;<b data-k="reach.v.partial">部分不通</b>(某一家运营商连不上);<b data-k="reach.v.blocked">疑似被墙</b>;<b data-k="reach.v.ipBlocked">IP 被墙</b>(要换 IP);<b data-k="reach.v.portBlocked">端口被封</b>(换个端口);<b data-k="reach.v.abroadDown">境外也不通</b>(是服务器、端口或安全组的问题,不是墙)。</li>
       <li>定时巡检:<b data-k="nav.settings">设置</b> → <b data-k="set.reach">大陆连通检测</b> → <b data-k="set.reachAuto">自动巡检</b>,默认开着:m-ui 启动约 2 分钟后测第一轮,之后默认每 90 分钟一轮,发现被墙或恢复时发 Telegram。</li>
+      <li>有几台不想巡检(本来就不给大陆用、或者想省测点额度):同一处的 <b data-k="set.reachNodes">巡检的服务器</b>,点开去掉勾再保存。去掉勾的不参加定时巡检和 <b data-k="reach.checkAll">检测大陆连通</b>,也不再提醒;服务器页那一格写着 <b data-k="reach.skip">不巡检</b>,点它仍可以单独测这一台。新加的服务器默认巡检。</li>
     </ul>
     <div class="pit"><b>常见坑</b><ul>
       <li>检测时服务器地址(IP 和端口)会发给 Globalping 公共测试网络,自动巡检也一样;不想发就去掉 <b data-k="set.reachAuto">自动巡检</b>,只在需要时手动点检测。免登录每小时约 250 个测点次,测一台约用 15 个;不够用就在设置里填免费申请的 <b data-k="set.reachToken">Globalping 令牌(可选)</b>。</li>
       <li>测的是这台第一条 TCP 线路的端口;只有 hysteria2、tuic(UDP)线路时,只能看出 IP 有没有被墙。目前只测 IPv4:大陆的家庭宽带测点大多没有 IPv6,拿它们测 IPv6 会把正常的服务器误判成被墙(见 <a href="#limits">已知限制</a>)。</li>
+    </ul></div>
+  </section>
+
+  <section class="sec" id="nodes-update">
+    <h3>检查更新与批量更新</h3>
+    <p class="lede">在主机的服务器页一次看完每台的版本,勾选后一起更新,不用一台一台登录。</p>
+    <ol class="steps">
+      <li><b data-k="nav.nodes">服务器</b> 页右上角点 <b data-k="nu.check">检查更新</b>:主机去问每一台(连同它自己)有没有新版本。都是最新就提示一句;有能更新的,按钮变成 <b data-k="update.now">立即更新</b>。</li>
+      <li>点 <b data-k="update.now">立即更新</b>:弹框里列出能更新的服务器,默认全勾,不想动的去掉勾,再点更新。</li>
+      <li>先更新副机,都完成后再更新本机(面板会重启十几秒,回来后自动刷新)。进度就在这个框里:下载并校验 → 重启 → 已更新;关掉窗口不影响已经开始的更新。</li>
+    </ol>
+    <ul>
+      <li>每台做的和左下角的一键更新是同一件事:更新前自动备份、先验发布者的签名再装、新版本起不来自动换回原来的。</li>
+      <li>有副机没更新成时本机先不动(主机比副机新的时候,新功能的配置那几台可能认不全);看过原因后可以点 <b data-k="nu.localAnyway">仍然更新本机</b>。</li>
+    </ul>
+    <div class="pit"><b>常见坑</b><ul>
+      <li>写着 <b data-k="nu.s.old">要先在这台上自己更新一次</b>:那台的版本还没有这个功能(0.8.3 之前)。登录它的面板点一键更新,或者在它上面重新跑一次安装脚本,之后就能从主机更新了。</li>
+      <li>写着 <b data-k="nu.s.cannot">这台不支持一键更新</b>:那台不是用安装脚本装的(不是由 systemd 以 root 运行),用它原来的方式更新。</li>
+      <li>每台自己去 GitHub 下载更新包;连不上 GitHub 的那台(比如纯 IPv6 又没装 WARP)会显示没查到。</li>
+    </ul></div>
+  </section>
+
+  <section class="sec" id="nodes-reality">
+    <h3>Reality 握手目标(每台服务器单独设)</h3>
+    <p class="lede">Reality 线路握手时装成哪个网站。线路里填的多半是大厂域名,和服务器的地址对不上;可以给每台服务器换成同一个网段里的站点,或者它自己的域名,更像真的。</p>
+    <ul>
+      <li>入口:<b data-k="nav.nodes">服务器</b> 页那一行的 <b data-k="common.more">更多</b> → <b data-k="rt.menu">Reality 握手目标</b>。三种:<b data-k="rt.m.line">跟线路</b>(默认,用线路里填的)、<b data-k="rt.m.site">邻居站点</b>、<b data-k="rt.m.self">自己的域名</b>。</li>
+      <li><b data-k="rt.m.site">邻居站点</b>:点 <b data-k="rt.scan">扫描同网段</b>,这台服务器会扫它自己所在的网段(只连 443 端口,十几秒),列出支持 TLS 1.3、证书正规的站点;标着 <b data-k="rt.scan.same">解析一致</b> 的最好(域名解析出来就是同网段的那个地址)。点一个选用,也可以自己填一个域名再点 <b data-k="line.reality.check">检测</b>。一个都没找到就点 <b data-k="rt.scanWide">扩大范围再扫一次</b>。</li>
+      <li><b data-k="rt.m.self">自己的域名</b>:这台的线路默认证书是正式的域名证书时能选。握手会转到本机的伪装站,直接拿浏览器打开线路的端口,看到的是一个证书正确的普通网站。</li>
+      <li>保存后,这台上的 Reality 线路都按它握手,订阅里这台的节点带上新的 SNI。线路表单的握手目标下面会写明哪几台用的是自己的。</li>
+      <li>握手目标挂了(邻居站点下线、换了证书,或者自己的证书过期):那一行会标红 <b data-k="rt.bad">握手目标不通</b>,概览也会提醒 —— 这时这台的 Reality 线路连不上,点它换一个。</li>
+    </ul>
+    <div class="pit"><b>常见坑</b><ul>
+      <li>改了握手目标,这台节点的 SNI 就变了:用户要更新一次订阅才能接着连这台。所以握手目标挂了面板只提醒、不会自己换。</li>
+      <li>线路里有没绑定服务器的自定义地址(CDN、负载均衡这种,落到哪台不一定)时,这条线路在各台上仍用线路里填的握手目标。</li>
+      <li>副机要 0.8.3 或更新才能单独设;版本太旧的会提示先升级。</li>
     </ul></div>
   </section>
 
@@ -525,6 +640,7 @@
     </ol>
     <ul>
       <li>支持 VLESS、VMess、Trojan、TUIC、Hysteria2、Shadowsocks、SOCKS 落地。</li>
+      <li>上游多了以后:列表上方的选择框按来源筛选(<b data-k="up.kind.all">全部</b>、<b data-k="up.kind.manual">手动导入</b>、<b data-k="up.kind.line">线路导入</b>、<b data-k="up.kind.ext">外部节点</b>、<b data-k="up.kind.group">上游组</b>);按住每行最左边的小把手上下拖,可以调整显示顺序(筛选或搜索着的时候不能拖)。顺序只影响面板里怎么排,不影响线路和订阅。</li>
       <li>还有线路在用的上游删不掉:点删除时会列出是哪些线路在用(当出站的、分流规则指过来的),先把那些线路的出站换成别的;它要是某个上游组的成员,先在组里去掉。</li>
     </ul>
   </section>
@@ -542,6 +658,8 @@
       <li>WARP 的本地端口(<b data-k="ops.warpPort">SOCKS5 端口</b>)默认 40000,被占用会启用失败;端口就在卡片里 <b data-k="ops.warpPort">SOCKS5 端口</b> 那一行改,改完点 <b data-k="ops.warpReenable">重新启用</b>。</li>
       <li>一键安装只支持 Ubuntu / Debian;其它系统要自己装 cloudflare-warp(代理模式),让它的 SOCKS5 监听同一个端口。运维任务只在 Linux 上、m-ui 以 root 运行时能用。</li>
       <li>安装时本机 DNS 解析不了软件源(有的云厂商自带的 DNS 偶尔会这样),任务会临时改用公共 DNS(1.1.1.1 / 8.8.8.8,只有 IPv6 的机器用 2606:4700:4700::1111 / 2001:4860:4860::8888;不是 systemd-resolved 的系统改为临时写 /etc/hosts),装完自动恢复,输出里会写明;一个域名都解析不了就停下并说明是哪个域名。本机 DNS 正常、只是某个第三方源已废弃(域名已不存在)时只提示一句,照常安装,不改 DNS。apt 被系统自动更新占着时会等最多 5 分钟,并写明是哪个进程。安装到一半取消时,正在解包/配置的软件包会先装完,不会弄坏软件包数据库。</li>
+      <li>WARP 只转发 TCP:官方 WARP 的本地代理不收 UDP,所以走 warp 的线路上 UDP(QUIC、部分游戏)不通,浏览器会自动改用 TCP。0.8.3 起,面板建的 warp 上游写成只走 TCP(上游的额外参数里有 <code>"network": "tcp"</code>;以前建的升级后自动补上),不要去掉 —— 去掉后每条 UDP 都会去敲 WARP 一次、被拒一次、两边各记一行日志,硬盘很快被日志占满。</li>
+      <li>官方 WARP 跑久了内存会越占越多:0.8.3 起面板每 5 分钟看一次,超过上限(机器内存的五分之一,300 MB 到 1024 MB 之间)就自动重启它,走 WARP 的连接断几秒;卡片上 <b data-k="ops.warpMem">占用内存</b> 一行写着现在占多少、超过多少会重启。它自己的日志文件太大也会自动截短。</li>
       <li>有多台服务器时,warp 上游指向的是每台服务器自己的 <code>127.0.0.1:端口</code>:用 warp 的线路部署在哪几台,就要在哪几台的 <b data-k="nav.ops">运维</b> 页都安装并启用 WARP(端口和主机一样);做不到就把这条线路只部署到装了 WARP 的服务器。</li>
     </ul></div>
   </section>
@@ -634,7 +752,7 @@
           <li><b data-k="cert.methodManual">DNS(手动加 TXT 记录)</b>:其它 DNS 服务商用,按页面提示加 TXT 记录,公共 DNS 查到后自动继续。</li>
         </ul>
         先点 <b data-k="cert.precheck">预检 DNS / 端口</b> 看看,再点 <b data-k="cert.issueBtn">签发证书</b>。泛域名(<code>*.example.com</code>)只能用 DNS 验证。</li>
-      <li><b data-k="cert.srcSelf">无域名(自签)</b>:点 <b data-k="cert.selfsign">生成自签证书</b>;<b data-k="cert.hosts">证书包含的地址(留空自动)</b> 留空就用本机公网 IP。订阅里每个节点会自动带"允许不安全",客户端不用设置;面板和订阅建议保持 HTTP。</li>
+      <li><b data-k="cert.srcSelf">无域名(自签)</b>:点 <b data-k="cert.selfsign">生成自签证书</b>;<b data-k="cert.hosts">证书包含的地址(留空自动)</b> 留空就用本机公网 IP。订阅里每个节点会自动带"允许不安全",客户端不用设置。自签证书不要用于订阅:客户端拉订阅时会校验证书,自签的一律更新失败,订阅保持 HTTP;面板可以用它走 HTTPS(0.8.3 起新装的面板默认就是这样,浏览器第一次打开会提示「不安全」,点继续即可)。</li>
       <li><b data-k="cert.srcExternal">已有证书</b>:服务器上已经有 certbot、宝塔、nginx 或商业证书时,填 <b data-k="cert.certPath">证书文件(fullchain)</b> 和 <b data-k="cert.keyPath">私钥文件</b> 的路径,点 <b data-k="cert.useExternal">使用该证书</b>。</li>
     </ul>
     <div class="tip"><b>选用途</b>弹框最下面 <b data-k="cert.applyTo">添加后用于</b> 有三个开关:<b data-k="cert.forLines">设为线路默认证书</b>、<b data-k="cert.applyPanel">用于面板 HTTPS</b>、<b data-k="cert.applySub">用于订阅 HTTPS</b>;没开的用途不受影响。默认:还没有正式证书时开着 <b data-k="cert.forLines">设为线路默认证书</b>;添加的不是自签证书、而面板还没用 HTTPS 时开着 <b data-k="cert.applyPanel">用于面板 HTTPS</b>;订阅还没用 HTTPS 且一个用户都还没有时开着 <b data-k="cert.applySub">用于订阅 HTTPS</b>,已有用户时默认关着。开了 <b data-k="cert.applySub">用于订阅 HTTPS</b>,所有用户的订阅地址都会从 <code>http://</code> 变成 <code>https://</code>,旧地址立即失效,客户端要重新导入(添加时、在 <b data-k="cert.inUse">正在使用</b> 里换订阅证书时、在设置页「订阅」里直接填上或清空证书路径时都会再提示一次);开了 <b data-k="cert.applyPanel">用于面板 HTTPS</b>,重启后面板也换成 <code>https://</code>。</div>
@@ -890,7 +1008,7 @@
   <section class="sec" id="rs-login">
     <h3>第一次登录与设密码</h3>
     <ol class="steps">
-      <li>打开站长给的代理面板地址(默认 <code>http(s)://服务器地址:2054/dl/</code>)。</li>
+      <li>打开站长给的代理面板地址(默认 <code>http(s)://服务器地址:2054/dl/</code>)。浏览器提示「不安全」时点「高级」→「继续前往」:那是站长的服务器用了自签证书,连接照样是加密的,登录框下面也写着说明。</li>
       <li>用户名填代理名;第一次登录密码留空,直接点 <b data-k="login.submit">登录</b>。</li>
       <li>按提示 <b data-k="acct.setPassword">设置登录密码</b>(至少 8 位),以后用新密码登录。</li>
     </ol>
@@ -1211,7 +1329,7 @@
       <li>点箭头 → <b data-k="update.now">立即更新</b>:先验发布者对更新包的签名、再核对下载的程序,都对得上才替换并重启,十几秒后面板自动刷新;用户、线路、订阅地址和证书都不变,这台机器上的连接会断一下。签名验不过(下载被动过、不是发布者发的)就不装,正在跑的程序不动,页面上写明原因。</li>
       <li>签名用的公钥内置在程序里;<code>m-ui update</code> 和一键安装脚本也是先验签再装。想自己核对一份下载下来的校验清单:<code>m-ui verify-release SHA256SUMS SHA256SUMS.sig</code>。</li>
       <li>新版本起不来会自动换回旧版本,页面顶部会说明;点 <b data-k="update.ack">知道了</b> 关掉提示。</li>
-      <li>副机也是完整安装,在各自的面板里更新;主副机版本要保持一致。</li>
+      <li>副机也是完整安装:可以在主机的服务器页勾选后一起更新(见 <a href="#nodes-update">检查更新与批量更新</a>),也可以在各自的面板里更新。主副机版本要保持一致,有副机时先升副机、再升主机。</li>
       <li>也可以 SSH 执行 <code>m-ui update</code>(或进 <code>m-ui</code> 菜单选「更新到最新版」)。它和面板的更新箭头一样,直连 GitHub 不通时会自动经本机的 WARP 再试,所以纯 IPv6 机器(连不上 GitHub)装好 WARP 就能更新。重新执行一键安装脚本也能更新,但脚本不会自己走 WARP:纯 IPv6 机器要先执行 <code>export ALL_PROXY=socks5h://127.0.0.1:40000</code>(端口按 WARP 的设置),或者手动上传安装包。</li>
     </ul>
   </section>
@@ -1300,7 +1418,7 @@
       <li><b data-k="set.role">角色</b>:<b data-k="set.roleSwitch">作为副服务器运行</b>(见 <a href="#nodes-add">接入一台副机</a>)。左边的分区导航按用途分了组:多服务器、面板与提醒、订阅与落地页、巡检与数据面。</li>
       <li><b data-k="set.ui">界面</b>:<b data-k="set.uiNav">侧栏显示的栏目</b> —— 点 <b data-k="set.uiNavPick">选择栏目</b>,去掉勾的栏目不在左边显示(页面和功能都还在,地址直接打开照样能用;<b data-k="nav.settings">设置</b> 一直显示);<b data-k="set.uiMode">说明文字</b> —— <b data-k="set.uiModeFull">详细</b> 把功能说明写在标题下面,<b data-k="set.uiModeConcise">简洁</b> 把说明收进标题旁的「?」(鼠标移上去显示,点一下固定),警告、状态、出错照常显示。两项都是改了马上生效、不用点保存;只管这台面板,代理面板不受影响。</li>
       <li><b data-k="set.panel">面板</b>:<b data-k="set.webDomain">域名</b>(订阅与节点用的域名,也是 TLS 的 SNI)、<b data-k="set.timezone">时区</b>(面板里所有时间按它显示)、<b data-k="set.listen">监听地址</b>、<b data-k="set.port">端口</b>、<b data-k="set.path">路径</b>、<b data-k="set.cert">证书文件</b> / <b data-k="set.key">私钥文件</b>(一般在证书页勾选,自动写入)、<b data-k="set.trustedProxies">受信任的反向代理</b>(见<a href="#sec-path">面板地址与端口</a>)、<b data-k="set.supportOnline">功德箱与在线设备数</b>。</li>
-      <li>改面板路径保存就生效,浏览器自动跳到新地址;改端口、监听地址、证书要重启。</li>
+      <li>改面板的路径、端口、监听地址、证书都是保存就生效,浏览器自动跳到新地址,不用重启;副机的面板端口、证书例外,要重启才换(见 <a href="#faq-panel">常见问题</a>)。</li>
       <li>端口设成 443(HTTPS)或 80(HTTP)时,地址里不用写端口;面板和订阅不能用同一个端口。</li>
     </ul>
   </section>
@@ -1413,11 +1531,36 @@
   <section class="sec" id="sec-account">
     <h3>账号与两步验证</h3>
     <ul>
-      <li data-scope="admin">改密码、改用户名:<b data-k="nav.admin">管理员</b> 页的 <b data-k="adm.account">登录账号</b> 卡片点 <b data-k="adm.accountEdit">修改用户名 / 密码</b>。卡片上还写着上次登录的时间和来源 IP。</li>
+      <li data-scope="admin">改密码、改用户名:<b data-k="nav.admin">管理员</b> 页的 <b data-k="adm.account">登录账号</b> 卡片点 <b data-k="adm.accountEdit">修改用户名 / 密码</b>。卡片上还写着 <b data-k="adm.lastLogin">上次登录</b> 的时间和来源 IP(这一次之前的那一次:不是自己登的就该改密码了)。</li>
       <li data-scope="reseller">改密码:<b data-k="nav.account">账号</b> 页的 <b data-k="acct.password">登录密码</b> 卡片点 <b data-k="acct.passEdit">修改密码</b>。</li>
       <li><b data-k="adm.totp">两步验证(2FA)</b>:点 <b data-k="adm.totpStart">开启两步验证</b>,用认证器 App(Google Authenticator、Microsoft Authenticator、Authy、1Password 等)扫弹框里的二维码,填 App 上的 6 位码,点 <b data-k="adm.totpVerify">验证并开启</b>。开启后登录要密码 + 6 位码。弹框中途关掉也不要紧,卡片上点 <b data-k="adm.totpResume">继续</b> 接着扫同一个码。</li>
       <li data-scope="admin">手机丢了进不去:SSH 执行 <code>m-ui</code>,选「只关闭两步验证」;「重置管理员密码」也会一起关掉。</li>
       <li data-scope="reseller">手机丢了或忘了密码:找站长在主面板重置密码(两步验证会一起清掉)。</li>
+    </ul>
+  </section>
+
+  <section class="sec" id="sec-passkey" data-scope="admin">
+    <h3>通行密钥(Passkey)</h3>
+    <p class="lede">用指纹、面容或安全密钥登录面板,不用输密码和验证码。</p>
+    <ul>
+      <li>绑定:<b data-k="nav.admin">管理员</b> 页,在 <b data-k="adm.totp">两步验证(2FA)</b> 同一张卡片的 <b data-k="adm.pk">通行密钥</b> 下点 <b data-k="adm.pk.add">添加通行密钥</b>,起个名字(哪台设备)、填当前密码,再按浏览器的提示用指纹 / 面容 / 密钥确认一次。可以绑好几把(电脑、手机、YubiKey 各一把)。</li>
+      <li>登录:登录页点 <b data-k="login.passkey">用通行密钥登录</b>,不用输用户名和密码;开着两步验证也不再要 6 位码(通行密钥本身就是「设备 + 本人」两样)。密码登录照常可用。</li>
+      <li>不用了:在列表里点删除(要当前密码)。设备上存的那一份要到设备自己的密码管理里删。</li>
+    </ul>
+    <div class="pit"><b>常见坑</b><ul>
+      <li>只在「域名 + 正式证书」下能用,这是浏览器的规矩:用 IP 地址、http 或自签证书打开面板时按钮是灰的,卡片上写着原因。先给面板配上域名、在 <b data-k="nav.cert">证书</b> 页签正式证书。</li>
+      <li>通行密钥是绑在域名上的:换了面板域名,原来绑的在新地址用不了(列表里会标出来),用密码登录后重新绑。</li>
+      <li>设备丢了:用密码照常登录,把那一把删掉。</li>
+    </ul></div>
+  </section>
+
+  <section class="sec" id="sec-sessions" data-scope="admin">
+    <h3>已登录设备与登录日志</h3>
+    <p class="lede">看现在有哪些浏览器登录着面板、把不认识的踢出去;查过去每一次登录是谁、从哪来的。</p>
+    <ul>
+      <li><b data-k="nav.admin">管理员</b> 页 <b data-k="adm.account">登录账号</b> 卡片上点 <b data-k="adm.sessions">已登录设备</b>:一行一个浏览器(浏览器和系统、IP、什么时候登录的、最近一次活动),当前这台标着 <b data-k="adm.sess.current">当前设备</b>。不认识的点 <b data-k="adm.sess.kick">踢出</b>,那边立刻退出登录,要重新登录才能再进来。</li>
+      <li>卡片下面的 <b data-k="adm.logins">登录日志</b>(点一下展开):最近 500 次登录,成功、失败都记,失败的写明原因(密码错、两步验证码错、通行密钥没通过)。三列:时间、IP、浏览器;浏览器一格太长会省略,鼠标停上去看完整的。</li>
+      <li>发现不是自己的登录:先踢出那台设备,再改密码(改了密码,所有已登录的浏览器都会被退出,自己这台也要重新登录);再看一眼「通行密钥」的列表,有不认识的就删掉 —— 改密码不会让已经绑上的通行密钥失效。还没开两步验证或通行密钥的,顺手开上。</li>
     </ul>
   </section>
 
@@ -1486,6 +1629,7 @@
 <section class="chap" id="faq">
   <h2>常见问题 / 排错</h2>
   <p class="lede">先按症状找;没找到就用上面的搜索框搜关键词。</p>
+  <div class="tip" data-scope="admin"><b>不知道从哪查起</b>面板打不开、服务起不来:SSH 执行 <code>m-ui doctor</code>,它逐项检查服务、端口、证书、域名解析、防火墙,有问题的那一行下面写着怎么处理。用户说连不上:到 <b data-k="nav.dashboard">概览</b> 的 <b data-k="dash.recentConns">最近入站连接</b> 里找他的 IP,看是连上了、被拒了,还是握手失败。还找不到原因:到 <b data-k="nav.logs">日志</b> 页把 <b data-k="logs.coreLevel">记录级别</b> 临时调到 info,让他再连一次,看当时那几行(查完改回 warn)。</div>
 
   <section class="sec" id="faq-connect">
     <h3>连不上</h3>
@@ -1496,6 +1640,10 @@
       <dd>同时在线的设备(按来源 IP 算,所有服务器合计)到了上限,新设备会被拒绝。等别的设备下线约 1 分钟,或者调高设备数。手机切换 WiFi 和流量会换 IP,短时间内可能算两台。</dd>
       <dt data-scope="admin">IPv6 的节点不通?</dt>
       <dd data-scope="admin">多半是云安全组没给 <code>::/0</code> 放行(TCP、UDP 分开加),或者系统的 ip6tables / ufw 拦着;再确认用户自己的网络有 IPv6。WARP、NAT 之类只能出站的 IPv6 不能给用户连。服务器页的 IPv6 入站检测能直接告诉你:是入站没放行(大陆、境外的测点都连不上),还是入站放行了但大陆方向不通(境外能连、大陆连不上)(见 <a href="#nodes-addr">连接地址与 IPv4 / IPv6</a>)。</dd>
+      <dt data-scope="admin">某台服务器上的 Reality 线路突然都连不上,别的协议正常?</dt>
+      <dd data-scope="admin">看 <b data-k="nav.nodes">服务器</b> 页那一行有没有标 <b data-k="rt.bad">握手目标不通</b>:给这台单独设的握手目标(邻居站点)下线或换了证书,Reality 握手就都失败。点它换一个,再让用户更新订阅(见 <a href="#nodes-reality">Reality 握手目标</a>)。</dd>
+      <dt data-scope="admin">在线来源里有的标着「⇄ 服务器名」,有的标着「来自 服务器名」?</dt>
+      <dd data-scope="admin">来源地址是你自己某台服务器的地址时才有这个标记。「⇄」= 那台是这条线路的中转入口,用户是经它转进来的(不占设备名额,流量在出口这台记)。「来自」= 那台不是中转入口,多半是用户在经那台上网的设备(虚拟机、旁路由)上又连了这条线路,套了一层代理:照常算一台设备,两台服务器各记各的流量,不会少记。</dd>
       <dt data-scope="admin">某个地区突然全连不上?</dt>
       <dd data-scope="admin">到 <b data-k="nav.nodes">服务器</b> 页点 <b data-k="reach.checkAll">检测大陆连通</b>:<b data-k="reach.v.ipBlocked">IP 被墙</b> 要换 IP,<b data-k="reach.v.portBlocked">端口被封</b> 换个端口就行。</dd>
     </dl>
@@ -1504,8 +1652,10 @@
   <section class="sec" id="faq-panel" data-scope="admin">
     <h3>面板与服务器</h3>
     <dl class="qa">
+      <dt>浏览器提示「不安全」「您的连接不是私密连接」,是不是面板有问题?</dt>
+      <dd>不是。没有域名时(安装时一路回车就是这样),面板用的是这台服务器自己签的证书;浏览器只认证书机构签发的证书,不认识签发者就会拦一下、地址栏一直标着「不安全」。连接照样是加密的,别人看不到你的密码,服务器上也没有多装任何东西。点「高级」→「继续前往」就能打开,登录框下面也有同样的说明。想核对连的确实是自己这台:SSH 执行 <code>m-ui</code>,顶上写着这张证书 SHA-256 指纹的开头,和浏览器里看到的对一下。想让提示消失:给面板准备一个域名,在 <b data-k="nav.cert">证书</b> 页 <b data-k="cert.add">添加证书</b> 签一张正式证书(见 <a href="#cert-add">添加证书</a>)。</dd>
       <dt>打开 <code>IP:2053/</code> 是 404?</dt>
-      <dd>故意的:根路径不跳转,免得把面板路径告诉扫端口的人。打开完整地址,比如 <code>http://IP:2053/app/</code>。忘了路径就 SSH 执行 <code>m-ui</code>:菜单顶上那一行就是完整的面板地址。</dd>
+      <dd>故意的:根路径不跳转,免得把面板路径告诉扫端口的人。打开完整地址,比如 <code>https://IP:2053/app/</code>(从 0.8.2 或更早升级上来、面板还没配证书的是 <code>http://</code>)。忘了路径就 SSH 执行 <code>m-ui</code>:菜单顶上那一行就是完整的面板地址。</dd>
       <dt>面板打不开、节点连不上,不知道卡在哪?</dt>
       <dd>SSH 执行 <code>m-ui doctor</code>:它逐项检查服务、端口、证书、域名解析、防火墙和黑名单,有问题的那一行下面写着怎么处理(见 <a href="#cli">命令行与 SSH 菜单</a>)。都正常、外面还是连不上,多半是云厂商的安全组没放行端口。</dd>
       <dt>忘记密码 / 手机丢了进不去?</dt>
@@ -1526,6 +1676,8 @@
   <section class="sec" id="faq-sub">
     <h3>订阅与用户</h3>
     <dl class="qa">
+      <dt data-scope="admin">客户端更新订阅失败,浏览器却打得开?</dt>
+      <dd data-scope="admin">先看订阅地址是不是 <code>https://</code>:订阅用了自签证书、证书过期、或者证书上的域名和订阅地址对不上时,客户端校验证书不过就更新失败,而浏览器是你自己点了「继续前往」。到 <b data-k="nav.cert">证书</b> 页的 <b data-k="cert.inUse">正在使用</b> 里把 <b data-k="cert.useSub">订阅</b> 换成一张正式证书,或者选 <b data-k="cert.noHttps">不用 HTTPS</b>(订阅地址会变,要重新发给用户)。证书没问题的话,到 <b data-k="nav.logs">日志</b> 页的 <b data-k="logs.sub">订阅访问</b> 按用户名搜:有记录就看 <b data-k="logs.result">结果</b> 一列写的原因;一条记录都没有,说明请求没到这台,查订阅端口有没有放行、客户端是不是开着别的代理。</dd>
       <dt>客户端里订阅名不对?</dt>
       <dd><span data-scope="admin">到 <b data-k="nav.settings">设置</b> → <b data-k="set.sub">订阅</b> 填 <b data-k="set.subTitle">订阅标题(Profile-Title)</b>(代理在自己账号页的订阅页里填,他的订阅标题和页面标题都空着时,他名下的用户也用你的);没填时依次用页面标题、用户备注、用户名。</span><span data-scope="reseller">到 <b data-k="nav.account">账号</b> → <b data-k="set.subPage">订阅页</b> 填 <b data-k="set.subTitle">订阅标题(Profile-Title)</b>;没填时依次用你的页面标题、主面板的订阅标题和页面标题、用户备注、用户名。不想让客户看到站长的名字,就自己填一个订阅标题。</span>Shadowrocket、Clash Verge 只在添加订阅时定名字,要让用户删掉重加,或者用落地页的一键导入。</dd>
       <dt>用户用完、到期后看到什么?</dt>
@@ -1641,9 +1793,20 @@
 </div>
 
 </div>
-<footer class="foot">内容随面板版本更新。找不到答案?回到面板点右上角 <b data-k="support.btn">建议 / 支持</b> 问作者。</footer>
+<footer class="foot">
+  <nav class="foot-links" data-scope="admin" aria-label="相关链接">
+    <a href="https://github.com/Maoyangui/m-ui" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://github.com/Maoyangui/m-ui/releases" target="_blank" rel="noopener">更新记录</a>
+    <a href="https://maoyangui.github.io/m-ui/zh/" target="_blank" rel="noopener">项目官网</a>
+    <a href="https://maoyangui.github.io/m-ui/demo/" target="_blank" rel="noopener">在线演示</a>
+    <a href="https://t.me/godusevpncn" target="_blank" rel="noopener">Telegram 群</a>
+    <a href="https://github.com/Maoyangui/m-ui/issues" target="_blank" rel="noopener">报告问题</a>
+  </nav>
+  <p><span data-scope="admin">m-ui 是开源软件(GPL-3.0)。面板右上角的 <b data-k="help.btn">帮助说明</b> 打开的就是这一页。</span>内容随面板版本更新。找不到答案?回到面板点右上角 <b data-k="support.btn">建议 / 支持</b> 问作者。</p>
+</footer>
 </main>
 </div>
 <script src="help.js"></script>
+<script src="support.js" defer></script>
 </body>
 </html>
