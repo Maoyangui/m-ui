@@ -90,6 +90,7 @@ jobs:
           echo "$info" | grep -q 'https://.*:2053/app/'
           echo "$info" | grep -q '默认密码'
           echo "$info" | grep -q '自签证书'
+          echo "$info" | grep -q 'SHA-256 指纹'
           # 面板 http 已经不通(同一个端口只走 TLS);订阅口不用自签证书,还是 http
           [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:2053/app/ || true)" != 200 ]
           sudo /usr/local/bin/m-ui init-status -db /etc/m-ui/m-ui.db | head -1 | grep -qx none

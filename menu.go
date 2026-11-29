@@ -231,7 +231,7 @@ func printPanelInfo(dbPath string) {
 			// 结论用黄色(要让人看见),解释用灰色:不懂的人看到浏览器的红色警告,容易以为是面板出了问题
 			fmt.Println()
 			fmt.Println(colorYellow + "  浏览器第一次打开会提示「不安全 / 您的连接不是私密连接」,这是正常的,点「高级」→「继续前往」即可。" + colorReset)
-			fmt.Println(colorGray + "  原因:没有域名时面板用的是这台服务器自己签的证书,浏览器不认识签发者才提示;连接照样是加密的,不是面板或服务器有问题。" + colorReset)
+			fmt.Println(colorGray + "  原因:没有域名时面板用的是这台服务器自己签的证书(自签证书),浏览器不认识签发者才提示;连接照样是加密的,不是面板或服务器有问题。" + colorReset)
 			if fp := fingerprintHead(info.SHA256); fp != "" {
 				fmt.Println(colorGray + "  想核对是不是这台:浏览器里这张证书的 SHA-256 指纹应以 " + fp + " 开头。" + colorReset)
 			}
