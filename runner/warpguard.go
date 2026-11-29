@@ -108,7 +108,8 @@ func warpRSSMB() int {
 }
 
 // WarpMemLimitMB 内存上限:设置 warpMaxMemMb(> 0 用它;"off" / 负数 = 不看护);没设时按机器内存算 ——
-// 五分之一,不低于 300 MB(它刚起来就要 110 MB)、不高于 1024 MB。
+// 五分之一,不低于 220 MB、不高于 1024 MB。下限按实测定:它刚起来 110 MB 上下,走了几千条连接以后 120 MB;
+// 1G 以下的小机器上原来的 300 MB 太松(用户反馈「之前会一直溢出」),220 MB 留了一倍的余量,又不至于刚起来就被重启。
 func WarpMemLimitMB(setting string, totalMB int) int {
 	v := strings.TrimSpace(strings.ToLower(setting))
 	if v == "off" || v == "false" {
@@ -126,8 +127,8 @@ func WarpMemLimitMB(setting string, totalMB int) int {
 		}
 	}
 	limit := totalMB / 5
-	if limit < 300 {
-		limit = 300
+	if limit < 220 {
+		limit = 220
 	}
 	if limit > 1024 {
 		limit = 1024
