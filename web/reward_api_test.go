@@ -160,6 +160,44 @@ func rewardTestServer(t *testing.T) (*Server, *runner.Runner, *fakeRegistry, fun
 	return s, run, reg, do
 }
 
+// 邀请来的订单先扣返佣(2026-11-30)、BSC 的入账:概况里的合计带返佣两项;逐笔给出的计入额先扣返佣;能按 BSC 筛
+func TestRewardLedgerCommissionAndBSC(t *testing.T) {
+	_, _, reg, do := rewardTestServer(t)
+	now := time.Now().Unix()
+	tx := "0x" + strings.Repeat("ab", 32)
+	reg.ledger = func() reward.Ledger {
+		l := rwLedger(now)
+		l.OtherChains = []reward.Chain{{Chain: "bsc", Address: "0xa3DBd8AB15707CABe18A408b2A02946aB102fB94", Received: 18}}
+		l.Deposits = append(l.Deposits, reward.Deposit{TS: now - 60, Kind: "order", Chain: "bsc", Amount: 18.003621, Commission: 3.6, Tx: tx})
+		l.Pool.OrderCount, l.Pool.OrderAmount, l.Pool.CommissionCount, l.Pool.CommissionAmount = 13, 136.8, 1, 3.6
+		l.Pool.OrderShare, l.Pool.Total = 53.28, 159.28 // (136.8 − 3.6) × 40% + 捐赠 106
+		return l
+	}
+	code, m := do("GET", "", "")
+	var pool struct {
+		Total, OrderAmount, OrderShare, CommissionAmount float64
+		CommissionCount                                  int
+	}
+	_ = json.Unmarshal(m["pool"], &pool)
+	if code != 200 || pool.Total != 159.28 || pool.OrderAmount != 136.8 || pool.OrderShare != 53.28 || pool.CommissionCount != 1 || pool.CommissionAmount != 3.6 {
+		t.Fatalf("奖池合计: %d %+v", code, pool)
+	}
+	code, m = do("GET", "/ledger?chain=bsc", "")
+	var items []map[string]interface{}
+	_ = json.Unmarshal(m["items"], &items)
+	num := func(m map[string]interface{}, k string) float64 { v, _ := m[k].(float64); return v } // 缺了这一项按 0,断言照样报出来,不崩
+	if code != 200 || len(items) != 1 || items[0]["chain"] != "bsc" || items[0]["tx"] != tx || num(items[0], "commission") != 3.6 || num(items[0], "share") != 5.76 {
+		t.Fatalf("BSC 的邀请订单: %d %v", code, items)
+	}
+	// 没有邀请的订单不带返佣这一项,计入额照旧
+	_, m = do("GET", "/ledger?chain=tron", "")
+	items = nil
+	_ = json.Unmarshal(m["items"], &items)
+	if len(items) != 3 || items[0]["commission"] != nil || num(items[0], "share") != 3.96 {
+		t.Fatalf("没有邀请的订单: %v", items)
+	}
+}
+
 func rwStr(t *testing.T, m map[string]json.RawMessage, k string) string {
 	t.Helper()
 	var s string

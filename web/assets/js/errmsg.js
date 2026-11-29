@@ -1039,6 +1039,7 @@ const EN = /*BEGIN*/{
 "节点选择里有套餐没带的线路 #%w": "The node selection includes line #%w that the plan doesn't have",
 "账本第 %d 笔入账的标记不对": "Deposit #%d in the ledger has a wrong mark",
 "账本第 %d 笔入账没有交易号": "Deposit #%d in the ledger has no transaction id",
+"账本第 %d 笔入账的返佣不对": "Deposit #%d in the ledger has an invalid referral commission",
 "流量额度填 0(不限)或一个正数": "The traffic quota must be 0 (unlimited) or a positive number",
 "到期时间不对": "Invalid expiry date",
 "到期时间已经过了:填一个将来的时间,或者留空不设": "That expiry date has already passed: pick a future date, or leave it empty for none",

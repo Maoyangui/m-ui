@@ -147,7 +147,7 @@ type ReportReply struct {
 
 // Chain 一条链上的收款地址,和计入奖池的那些入账的合计(订单按全额记)。
 type Chain struct {
-	Chain    string  `json:"chain"` // solana | tron
+	Chain    string  `json:"chain"` // Ledger.Chains 里是 solana | tron;Ledger.OtherChains 里是别的链(bsc)
 	Address  string  `json:"address"`
 	Received float64 `json:"received"`
 }
@@ -155,14 +155,17 @@ type Chain struct {
 // Deposit 一笔入账。
 type Deposit struct {
 	TS     int64   `json:"ts"`
-	Kind   string  `json:"kind"` // order | donation
-	Chain  string  `json:"chain"`
+	Kind   string  `json:"kind"`  // order | donation
+	Chain  string  `json:"chain"` // solana | tron | bsc
 	Amount float64 `json:"amount"`
-	From   string  `json:"from"`
-	Tx     string  `json:"tx"`             // 链上交易号;人工确认发放、又没对上链上那一笔的订单没有(空)
-	Name   string  `json:"name,omitempty"` // 捐赠的留名。只有留名捐赠计入奖池,所以捐赠一定带名字
-	Note   string  `json:"note,omitempty"` // manual = 人工确认发放的订单(付款金额和订单对不上,订阅站核对之后发放的;金额是实际到账的)
-	Void   bool    `json:"void,omitempty"` // 作废:监听到账之后订单又取消(退款)了。留在账本里给人看,不计入奖池
+	// Commission 邀请来的订单先扣掉的返佣(给推广者的,订阅站逐单记着):这一笔计入奖池的是 (Amount − Commission) × 比例。
+	// 只有订单有;没有邀请的是 0(账本里不带这一项)
+	Commission float64 `json:"commission,omitempty"`
+	From       string  `json:"from"`
+	Tx         string  `json:"tx"`             // 链上交易号;人工确认发放、又没对上链上那一笔的订单没有(空)
+	Name       string  `json:"name,omitempty"` // 捐赠的留名。只有留名捐赠计入奖池,所以捐赠一定带名字
+	Note       string  `json:"note,omitempty"` // manual = 人工确认发放的订单(付款金额和订单对不上,订阅站核对之后发放的;金额是实际到账的)
+	Void       bool    `json:"void,omitempty"` // 作废:监听到账之后订单又取消(退款)了。留在账本里给人看,不计入奖池
 }
 
 // BoardRow 积分榜上的一个地址。Excluded = 它名下的面板现在全都被剔除着(原因见 Rule / Reason)。
@@ -176,15 +179,18 @@ type BoardRow struct {
 }
 
 // PoolSum 登记服务算好的合计(面板不自己加,免得两边取整不一样)。
+// OrderShare = (OrderAmount − CommissionAmount) × 比例:邀请来的订单先扣掉返佣(2026-11-30 起;之前的账本没有这两项,是 0)。
 type PoolSum struct {
-	Total        float64 `json:"total"`
-	OrderCount   int     `json:"orderCount"`
-	OrderAmount  float64 `json:"orderAmount"`
-	OrderShare   float64 `json:"orderShare"`
-	DonateCount  int     `json:"donateCount"`
-	DonateAmount float64 `json:"donateAmount"`
-	Points       int64   `json:"points"`
-	Addresses    int     `json:"addresses"`
+	Total            float64 `json:"total"`
+	OrderCount       int     `json:"orderCount"`
+	OrderAmount      float64 `json:"orderAmount"`
+	CommissionCount  int     `json:"commissionCount"`
+	CommissionAmount float64 `json:"commissionAmount"`
+	OrderShare       float64 `json:"orderShare"`
+	DonateCount      int     `json:"donateCount"`
+	DonateAmount     float64 `json:"donateAmount"`
+	Points           int64   `json:"points"`
+	Addresses        int     `json:"addresses"`
 }
 
 // DonateInfo 往哪儿捐。
@@ -197,15 +203,17 @@ type DonateInfo struct {
 
 // Ledger 公开账本(rewards 分支的 ledger.json;登记服务的 /export 是同一份)。
 type Ledger struct {
-	V         int        `json:"v"`
-	UpdatedAt int64      `json:"updatedAt"`
-	PayoutAt  int64      `json:"payoutAt"`
-	OrderRate float64    `json:"orderRate"`
-	Pool      PoolSum    `json:"pool"`
-	Chains    []Chain    `json:"chains"`
-	Donate    DonateInfo `json:"donate"`
-	Deposits  []Deposit  `json:"deposits"`
-	Board     []BoardRow `json:"board"`
+	V         int     `json:"v"`
+	UpdatedAt int64   `json:"updatedAt"`
+	PayoutAt  int64   `json:"payoutAt"`
+	OrderRate float64 `json:"orderRate"`
+	Pool      PoolSum `json:"pool"`
+	Chains    []Chain `json:"chains"` // 只有 solana / tron:0.8.3 及以前的面板在这一栏见到别的链,整份账本都不认
+	// OtherChains 别的链(bsc)的收款地址,2026-11-30 起。以后再加的链也放这里:认识的链核对地址写法,不认识的跳过
+	OtherChains []Chain    `json:"otherChains,omitempty"`
+	Donate      DonateInfo `json:"donate"`
+	Deposits    []Deposit  `json:"deposits"`
+	Board       []BoardRow `json:"board"`
 }
 
 // Intent 一笔留名捐赠:登记服务给出要转的确切金额和期限,期限内这个数到账就以这个名字记上。
@@ -492,8 +500,18 @@ func (l *Ledger) check(now int64) error {
 			return fmt.Errorf("账本里 %s 的收款地址不对", c.Chain)
 		}
 	}
+	// 别的链:认识的核对地址写法;不认识的(比这一版新的链)跳过 —— 面板不用这一栏,只是不让它挡住整份账本
+	for i := range l.OtherChains {
+		c := &l.OtherChains[i]
+		if knownChain(c.Chain) && !validChainAddr(c.Chain, c.Address) {
+			return fmt.Errorf("账本里 %s 的收款地址不对", c.Chain)
+		}
+	}
 	if l.Donate.Address != "" && !validChainAddr(l.Donate.Chain, l.Donate.Address) {
 		return errors.New("账本里的捐赠地址不对")
+	}
+	if l.Pool.CommissionCount < 0 || l.Pool.CommissionAmount < 0 {
+		return errors.New("账本里的合计不对")
 	}
 	for i := range l.Deposits {
 		d := &l.Deposits[i]
@@ -505,6 +523,9 @@ func (l *Ledger) check(now int64) error {
 		}
 		if d.Amount < 0 || len(d.From) > 64 || len(d.Tx) > 128 || len([]rune(d.Name)) > 24 {
 			return fmt.Errorf("账本第 %d 笔入账写得不对", i+1)
+		}
+		if d.Commission < 0 || d.Commission > d.Amount || (d.Commission != 0 && d.Kind != "order") { // 返佣只有订单有,不超过这一笔
+			return fmt.Errorf("账本第 %d 笔入账的返佣不对", i+1)
 		}
 		if (d.Note != "" && (d.Note != "manual" || d.Kind != "order")) || (d.Void && d.Kind != "order") {
 			return fmt.Errorf("账本第 %d 笔入账的标记不对", i+1)
@@ -522,8 +543,12 @@ func (l *Ledger) check(now int64) error {
 	return nil
 }
 
+// knownChain 这一版认识的链。
+func knownChain(chain string) bool { return chain == "solana" || chain == "tron" || chain == "bsc" }
+
 func validChainAddr(chain, a string) bool {
-	if chain == "tron" {
+	switch chain {
+	case "tron":
 		if len(a) != 34 || a[0] != 'T' {
 			return false
 		}
@@ -533,11 +558,21 @@ func validChainAddr(chain, a string) bool {
 			}
 		}
 		return true
+	case "bsc": // 0x + 40 位十六进制(大小写是 EIP-55 的校验写法,这里只验写法)
+		if len(a) != 42 || a[0] != '0' || a[1] != 'x' {
+			return false
+		}
+		for i := 2; i < len(a); i++ {
+			if strings.IndexByte("0123456789abcdefABCDEF", a[i]) < 0 {
+				return false
+			}
+		}
+		return true
 	}
 	return ValidSolana(a)
 }
 
-// Share 这笔入账计入奖池多少:订单按比例,捐赠全额;作废的不计入。
+// Share 这笔入账计入奖池多少:订单按比例(邀请来的先扣掉返佣),捐赠全额;作废的不计入。
 func (l *Ledger) Share(d Deposit) float64 {
 	if d.Void {
 		return 0
@@ -545,7 +580,11 @@ func (l *Ledger) Share(d Deposit) float64 {
 	if d.Kind == "donation" {
 		return d.Amount
 	}
-	return round2(d.Amount * l.OrderRate)
+	net := d.Amount - d.Commission
+	if net < 0 {
+		net = 0
+	}
+	return round2(net * l.OrderRate)
 }
 
 func round2(v float64) float64 {

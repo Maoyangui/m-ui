@@ -5,7 +5,7 @@
 //   头部    一句话说清玩法;当前奖池(大数字)、1 积分约值多少、已登记多少;「捐赠奖池」入口和离发放日的倒计时;
 //           右边是那枚大金币 —— 就是我自己的进度。
 //   我的    一条:积分、真实流量、离下一个积分还差多少、登记的 Solana 地址(没登记就是登记入口)。
-//   四页    奖池明细 —— 奖池从哪来:一条按来源分两段的色条 + 两行(订单的 40%、留名捐赠)+ 合计;逐笔入账(数额、链、付款地址、留名),可筛;
+//   四页    奖池明细 —— 奖池从哪来:两行(订单的 40%,邀请来的先扣返佣;留名捐赠)+ 合计;逐笔入账(数额、链、付款地址、留名;邀请订单标「邀请」),可筛;
 //           积分榜   —— 已登记的地址和积分,每页十条 + 按地址查;被系统剔除的照样列着、写明原因;
 //           捐赠榜   —— 上面是捐赠:填「留名 + 金额」,给出要转的数和 60 分钟的期限,期限内这个数到账就计入奖池、以这个名字上榜。
 //                       只有这样捐的才计入奖池(没登记就往地址转的钱对不上号,不算),所以奖池地址只在这一步给出。下面是按合计排的榜;
@@ -55,16 +55,18 @@ const p2 = x => String(x).padStart(2, '0');
 const dayOf = ts => { const d = new Date(ts * 1000); return `${d.getFullYear()}‑${p2(d.getMonth() + 1)}‑${p2(d.getDate())}`; }; // 连字符用不断行的那个:窄屏上日期不会被拆成两截
 const timeOf = ts => { const d = new Date(ts * 1000); return `${dayOf(ts)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const validSol = a => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a);
-const CHAIN = { solana: 'Solana', tron: 'TRON' };
-const addrUrl = (chain, a) => chain === 'tron' ? `https://tronscan.org/#/address/${encodeURIComponent(a)}` : `https://solscan.io/account/${encodeURIComponent(a)}`;
-const txUrl = (chain, tx) => chain === 'tron' ? `https://tronscan.org/#/transaction/${encodeURIComponent(tx)}` : `https://solscan.io/tx/${encodeURIComponent(tx)}`;
+const CHAIN = { solana: 'Solana', tron: 'TRON', bsc: 'BSC' };
+// 区块浏览器:TRON 用 Tronscan,BSC 用 BscScan,其余(Solana)用 Solscan
+const addrUrl = (chain, a) => chain === 'tron' ? `https://tronscan.org/#/address/${encodeURIComponent(a)}` : chain === 'bsc' ? `https://bscscan.com/address/${encodeURIComponent(a)}` : `https://solscan.io/account/${encodeURIComponent(a)}`;
+const txUrl = (chain, tx) => chain === 'tron' ? `https://tronscan.org/#/transaction/${encodeURIComponent(tx)}` : chain === 'bsc' ? `https://bscscan.com/tx/${encodeURIComponent(tx)}` : `https://solscan.io/tx/${encodeURIComponent(tx)}`;
 // 文案里的 [[sub]] 换成「godusevpn 节点订阅」的链接(其余照常转义)
 const withSub = s => esc(s).replace('[[sub]]', `<a class="rw-link in" href="${SUB_URL}" target="_blank" rel="noopener">${esc(t('rw.sub'))}</a>`);
 
 // ---- 图标 ----
 const SOL = () => { const id = uid(); return `<svg class="rw-chain" viewBox="0 0 20 16" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="16" x2="20" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9945ff"/><stop offset=".5" stop-color="#5497d5"/><stop offset="1" stop-color="#14f195"/></linearGradient></defs><path fill="url(#${id})" d="M3.9 11.9a.6.6 0 0 1 .4-.2h15.2c.3 0 .4.3.2.5l-3 3.1a.6.6 0 0 1-.4.2H1.1c-.3 0-.4-.3-.2-.5l3-3.1Zm0-11.4a.6.6 0 0 1 .4-.2h15.2c.3 0 .4.3.2.5l-3 3.1a.6.6 0 0 1-.4.2H1.1c-.3 0-.4-.3-.2-.5l3-3.1Zm12.8 5.6a.6.6 0 0 0-.4-.2H1.1c-.3 0-.4.3-.2.5l3 3.1c.1.1.3.2.4.2h15.2c.3 0 .4-.3.2-.5l-3-3.1Z"/></svg>`; };
 const TRX = () => '<svg class="rw-chain trx" viewBox="0 0 20 20" aria-hidden="true"><path fill="#ff3d47" d="M18.6 5.5 15.5 3 1.9.6a.5.5 0 0 0-.5.8l8 17.5c.2.4.7.4.9.1L18.7 6.3a.6.6 0 0 0-.1-.8ZM14.6 3.9l1.8 1.4-3.4.6 1.6-2Zm-4.3 5.8-.9 6L3.3 2.7l7 7Zm.9-.6L4.9 2.6l8.2 1.4-1.9 5.1Zm.2 1.2 4.7-.9-5.8 8.6 1.1-7.7Z"/></svg>';
-const chainIcon = c => c === 'tron' ? TRX() : SOL();
+const BSC = () => '<svg class="rw-chain bsc" viewBox="-7 -7 140.61 140.61" aria-hidden="true"><g fill="#f0b90b"><path d="m38.73 53.2 24.59-24.58 24.6 24.6 14.3-14.31-38.9-38.91-38.9 38.9z"/><path d="m0 63.31 14.3-14.31 14.31 14.31-14.31 14.3z"/><path d="m38.73 73.41 24.59 24.59 24.6-24.6 14.31 14.29-38.9 38.91-38.91-38.88z"/><path d="m98 63.31 14.3-14.31 14.31 14.3-14.31 14.32z"/><path d="m77.83 63.3-14.51-14.52-10.73 10.73-1.24 1.23-2.54 2.54 14.51 14.5 14.51-14.47z"/></g></svg>';
+const chainIcon = c => c === 'tron' ? TRX() : c === 'bsc' ? BSC() : SOL();
 const sv = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = {
   copy: sv('<rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M5 15V6.2A2.2 2.2 0 0 1 7.2 4H15"/>'),
@@ -243,7 +245,7 @@ function sourcesHTML(p) {
 <div class="rw-src-t"><b>${esc(title)}</b><span>${desc}</span></div>
 <b class="rw-src-v"><i>+</i>${usd(v)}</b></div>`;
   return `<div class="rw-src">
-${row('ord', IC.bill, t('rw.pool.ordT', { rate }), withSub(p.orderCount > 0 ? t('rw.pool.ordD', { n: pts(p.orderCount), v: usd(p.orderAmount), rest }) : t('rw.pool.ordNone', { rest })), p.orderShare)}
+${row('ord', IC.bill, t('rw.pool.ordT', { rate }), withSub(p.orderCount > 0 ? t(p.commissionAmount > 0 ? 'rw.pool.ordDFee' : 'rw.pool.ordD', { n: pts(p.orderCount), v: usd(p.orderAmount), c: usd(p.commissionAmount), rest }) : t('rw.pool.ordNone', { rest })), p.orderShare)}
 ${row('don', IC.heart, t('rw.pool.donT'), esc(p.donateCount > 0 ? t('rw.pool.donD', { n: pts(p.donateCount) }) : t('rw.pool.donNone')), p.donateAmount)}
 <div class="rw-src-sum"><span class="rw-src-eq">=</span><b class="rw-src-st">${esc(t('rw.pool.total'))}</b><span class="rw-src-sv"><b>${usd(p.total)}</b><i>USDT</i></span></div>
 </div>`;
@@ -257,10 +259,12 @@ ${sourcesHTML(p)}
 <div class="rw-led-head"><h3 class="rw-h">${esc(t('rw.led.title'))}</h3>
 <div class="rw-filters">
 <div class="rw-seg">${[['', 'rw.led.all'], ['order', 'rw.led.order'], ['donation', 'rw.led.donation']].map(([k, key]) => `<button type="button" class="${led.kind === k ? 'active' : ''}" data-act="rw.ledKind" data-v="${k}">${esc(t(key))}</button>`).join('')}</div>
-<div class="rw-seg">${[['', 'rw.led.allChains'], ['solana', ''], ['tron', '']].map(([k, key]) => `<button type="button" class="${led.chain === k ? 'active' : ''}" data-act="rw.ledChain" data-v="${k}">${k ? chainIcon(k) + esc(CHAIN[k]) : esc(t(key))}</button>`).join('')}</div>
+<div class="rw-seg">${[['', 'rw.led.allChains'], ['solana', ''], ['tron', ''], ['bsc', '']].map(([k, key]) => `<button type="button" class="${led.chain === k ? 'active' : ''}" data-act="rw.ledChain" data-v="${k}">${k ? chainIcon(k) + esc(CHAIN[k]) : esc(t(key))}</button>`).join('')}</div>
 </div></div>
 <div id="rw-led">${ledgerHTML()}</div>`;
 }
+// 一笔订单计入奖池的算式:邀请来的先扣掉返佣
+const fee = (x, rate) => x.commission > 0 ? `(${usd(x.amount)} − ${usd(x.commission)}) × ${rate}%` : `${usd(x.amount)} × ${rate}%`;
 function ledgerHTML() {
   const d = led.data;
   if (!d) return `<div class="rw-empty">${esc(t('common.loading'))}</div>`;
@@ -270,10 +274,10 @@ function ledgerHTML() {
 <div class="rw-row head"><span>${esc(t('rw.led.from'))}</span><span>${esc(t('rw.led.kind'))}</span><span>${esc(t('rw.led.time'))}</span><span class="r">${esc(t('rw.led.amount'))}</span><span class="r">${esc(t('rw.led.counted'))}</span></div>
 ${d.items.map(x => `<div class="rw-row${x.void ? ' void' : ''}">
 <span class="c-from"><span class="rw-ci" title="${esc(CHAIN[x.chain] || x.chain)}">${chainIcon(x.chain)}</span>${x.from ? `<button class="rw-a mono" type="button" data-act="rw.copy" data-v="${esc(x.from)}" title="${esc(x.from + ' · ' + t('rw.clickCopy'))}">${esc(short(x.from, 6))}</button>` : `<span class="c-nofrom">—</span>`}${x.tx ? `<a class="rw-ib sm" href="${esc(txUrl(x.chain, x.tx))}" target="_blank" rel="noopener noreferrer" title="${esc(t('rw.led.tx'))}" aria-label="${esc(t('rw.led.tx'))}">${IC.out}</a>` : ''}</span>
-<span class="c-kind"><span class="rw-tag ${x.kind === 'donation' ? 'don' : 'ord'}">${esc(t(x.kind === 'donation' ? 'rw.led.donation' : 'rw.led.order'))}</span>${x.kind === 'donation' && x.name ? `<span class="c-name" title="${esc(x.name)}">${esc(x.name)}</span>` : ''}${x.void ? `<span class="rw-tag off" title="${esc(t('rw.led.voidTip'))}">${esc(t('rw.led.void'))}</span>` : x.note === 'manual' ? `<span class="rw-tag man" title="${esc(t('rw.led.manualTip'))}">${esc(t('rw.led.manual'))}</span>` : ''}</span>
+<span class="c-kind"><span class="rw-tag ${x.kind === 'donation' ? 'don' : 'ord'}">${esc(t(x.kind === 'donation' ? 'rw.led.donation' : 'rw.led.order'))}</span>${x.kind === 'donation' && x.name ? `<span class="c-name" title="${esc(x.name)}">${esc(x.name)}</span>` : ''}${x.void ? `<span class="rw-tag off" title="${esc(t('rw.led.voidTip'))}">${esc(t('rw.led.void'))}</span>` : x.note === 'manual' ? `<span class="rw-tag man" title="${esc(t('rw.led.manualTip'))}">${esc(t('rw.led.manual'))}</span>` : ''}${!x.void && x.commission > 0 ? `<span class="rw-tag ref" title="${esc(t('rw.led.refTip', { c: usd(x.commission), rate }))}">${esc(t('rw.led.ref'))}</span>` : ''}</span>
 <span class="c-time" title="${esc(timeOf(x.ts))}">${esc(dayOf(x.ts))}</span>
 <span class="c-amt r" data-k="${esc(t('rw.led.amount'))}">${usd(x.amount)}</span>
-<span class="c-cnt r">${x.void ? `<b class="none" title="${esc(t('rw.led.voidTip'))}">${esc(t('rw.led.notCounted'))}</b>` : `<b>+${usd(x.share)}</b>${x.kind === 'donation' ? '' : `<i>${rate}%</i><small>${usd(x.amount)} × ${rate}%</small>`}`}</span>
+<span class="c-cnt r">${x.void ? `<b class="none" title="${esc(t('rw.led.voidTip'))}">${esc(t('rw.led.notCounted'))}</b>` : `<b${x.commission > 0 ? ` title="${esc(fee(x, rate))}"` : ''}>+${usd(x.share)}</b>${x.kind === 'donation' ? '' : `<i>${rate}%</i><small>${esc(fee(x, rate))}</small>`}`}</span>
 </div>`).join('')}
 </div>${pagerHTML('rw.ledPage', led.page, d.total)}`;
 }

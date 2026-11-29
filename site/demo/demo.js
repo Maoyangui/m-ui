@@ -779,6 +779,12 @@ S.reward = (() => {
   // 两种少见的:一笔人工确认发放的订单(付款金额和订单对不上,核对到账之后确认的;按实收的算),一笔到账后又退款的(作废,不计入)
   ledger[3].note = 'manual'; ledger[3].amount = 58.3;
   ledger[6].void = true;
+  // 邀请来的订单:先扣掉给推广者的返佣(订阅站逐单记着,比例各人不同),剩下的按 40% 计入;有两笔是 BSC 付的(订阅站不记 BSC 的付款方)
+  // BSC 的交易号也是演示用的:中间带着十六进制里没有的「M」,浏览器里查不到、钱包也认不了
+  const rwEvm = (seed, n) => { let x = seed, h = ''; while (h.length < n) { x = (x * 1103515245 + 12345) >>> 0; h += ((x >>> 16) & 15).toString(16); } return '0x' + h.slice(0, n / 2 - 2) + 'DEM0' + h.slice(n / 2 + 2); };
+  for (const [i, seed] of [[2, 77], [8, 91]]) Object.assign(ledger[i], { chain: 'bsc', from: '', tx: rwEvm(seed, 64) });
+  ledger[1].commission = 5.98; ledger[2].commission = 1.98; ledger[5].commission = 8.97; // 20%、20%、30%(专属比例)
+  ledger[3].commission = 11.8; ledger[10].commission = 39.8; // 人工确认发放的那张也是邀请来的;三位数金额的(窄屏最挤的两种行)
   // 捐赠:只有留名捐赠计入奖池(没登记就转进来的不算),所以每一笔都有名字,都在 Solana 上
   const gifts = [[2, 50, '老王'], [5, 20, 'night_owl'], [9, 100, '路过的面板党'], [12, 10, 'Tokyo 小鸡'], [15, 30, '老王'], [19, 66.66, 'k8s 练习生'], [23, 8.88, '半夜修机器的人'], [27, 20, 'night_owl'],
     [31, 200, 'M 记铁粉'], [36, 15, 'hy2 一把梭'], [41, 5, '隔壁机房'], [47, 88, '路过的面板党'], [52, 12.5, '夜班运维'], [29, 25, 'Tokyo 小鸡'], [8, 6, '一个路人'], [33, 40, '隔壁机房']];
@@ -801,7 +807,7 @@ function demoReward(method, seg, query, body) {
   const R = S.reward, q = new URLSearchParams(query || '');
   const now = () => Math.floor(Date.now() / 1000);
   const r2 = n => Math.round(n * 100) / 100;
-  const share = x => x.void ? 0 : x.kind === 'donation' ? x.amount : r2(x.amount * R.rate);
+  const share = x => x.void ? 0 : x.kind === 'donation' ? x.amount : r2((x.amount - (x.commission || 0)) * R.rate); // 邀请来的订单先扣返佣
   const points = Math.floor(R.bytes / R.tb);
   const rows = () => { // 榜单:没被剔除的按积分排名;绑定了的把「我」放进去
     const list = R.board.map(x => ({ ...x }));
@@ -825,12 +831,14 @@ function demoReward(method, seg, query, body) {
     const orders = R.ledger.filter(x => x.kind === 'order' && !x.void), dons = R.ledger.filter(x => x.kind === 'donation'); // 作废的订单不进合计
     const sum = a => r2(a.reduce((s, x) => s + x.amount, 0));
     const { ok } = rows();
-    const total = r2(sum(orders) * R.rate + sum(dons));
+    const fees = r2(orders.reduce((s, x) => s + (x.commission || 0), 0)); // 邀请订单扣掉的返佣合计
+    const total = r2((sum(orders) - fees) * R.rate + sum(dons));
     return {
       enabled: true, tb: R.tb, bytes: R.bytes, points: Math.floor(R.bytes / R.tb), address: R.address, boundAt: R.boundAt, credited: R.credited,
       remind: R.address ? '' : R.remind, excluded: null, donation: R.intent ? { ...R.intent } : null,
       pool: {
-        total, orderRate: R.rate, orderCount: orders.length, orderAmount: sum(orders), orderShare: r2(sum(orders) * R.rate), donateCount: dons.length, donateAmount: sum(dons),
+        total, orderRate: R.rate, orderCount: orders.length, orderAmount: sum(orders), commissionCount: orders.filter(x => x.commission > 0).length, commissionAmount: fees,
+        orderShare: r2((sum(orders) - fees) * R.rate), donateCount: dons.length, donateAmount: sum(dons),
         donate: true, donateMin: 1, donateMax: 100000,
         points: ok.reduce((s, x) => s + x.points, 0), addresses: ok.length, payoutAt: R.payoutAt, updatedAt: now() - 240, stale: false,
         ledgerUrl: 'https://github.com/Maoyangui/m-ui/tree/rewards', demo: true,

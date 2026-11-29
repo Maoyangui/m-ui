@@ -586,6 +586,20 @@ await page.locator('[data-act="rw.ledChain"][data-v="tron"]').click(); await pag
 const rwTron = await page.locator('#rw-led .rw-row:not(.head)').count();
 const rwTronEmpty = await page.locator('#rw-led .rw-empty').count();
 if (rwDon.n > 0 && rwDon.all && rwDon.named === rwDon.n && rwTron === 0 && rwTronEmpty === 1) pass(`入账明细:按「捐赠」筛出 ${rwDon.n} 条,每一条都带留名;再按 TRON 筛是空的(捐赠只在 Solana 上),说明白没有`); else fail(`入账明细的筛选不对:${JSON.stringify(rwDon)} tron=${rwTron} empty=${rwTronEmpty}`);
+// 邀请来的订单(2026-11-30 起):先扣掉给推广者的返佣再按比例计入 —— 逐笔带「邀请」小标(悬停说扣了多少),计入额 = (金额 − 返佣) × 40%;
+// BSC 付的能按链筛出来,链的图标是 BSC 的,交易链接到 BscScan
+await page.locator('[data-act="rw.ledChain"][data-v=""]').click(); await page.waitForTimeout(400);
+await page.locator('[data-act="rw.ledKind"][data-v="order"]').click(); await page.waitForTimeout(500);
+const rwRef = await page.evaluate(() => [...document.querySelectorAll('#rw-led .rw-row:not(.head)')].filter(r => r.querySelector('.rw-tag.ref')).map(r => {
+  const num = s => Number(String(s || '').replace(/[^0-9.]/g, '')), f = (r.querySelector('.c-cnt small') || {}).textContent || '', m = /^[(]([0-9.,]+) − ([0-9.,]+)[)] × ([0-9]+)%$/.exec(f.trim());
+  return { amt: num(r.querySelector('.c-amt').textContent), cnt: num(r.querySelector('.c-cnt b').textContent), f, a: m ? num(m[1]) : NaN, c: m ? num(m[2]) : NaN, rate: m ? Number(m[3]) : NaN, tip: r.querySelector('.rw-tag.ref').title };
+}));
+const rwRefOk = rwRef.length >= 2 && rwRef.every(x => x.a === x.amt && x.c > 0 && x.rate === 40 && Math.abs(x.cnt - Math.round((x.amt - x.c) * 40) / 100) < 0.011 && x.tip.includes(x.c.toFixed(2)));
+await page.locator('[data-act="rw.ledKind"][data-v=""]').click(); await page.waitForTimeout(300);
+await page.locator('[data-act="rw.ledChain"][data-v="bsc"]').click(); await page.waitForTimeout(500);
+const rwBsc = await page.evaluate(() => { const r = [...document.querySelectorAll('#rw-led .rw-row:not(.head)')]; return { n: r.length, icons: r.filter(x => x.querySelector('.rw-ci svg.rw-chain.bsc')).length, links: r.map(x => (x.querySelector('.c-from a.rw-ib') || {}).href || '') }; });
+if (rwRefOk && rwBsc.n === 2 && rwBsc.icons === 2 && rwBsc.links.every(h => h.startsWith('https://bscscan.com/tx/0x'))) pass(`奖池明细:${rwRef.length} 笔邀请来的订单带「邀请」小标、计入额先扣返佣;按 BSC 筛出 2 笔,图标和交易链接(BscScan)都对`);
+else fail(`邀请订单 / BSC 的入账不对:${JSON.stringify(rwRef)} ${JSON.stringify(rwBsc)}`);
 await page.locator('#rw-tabs button[data-v="board"]').click(); await page.waitForTimeout(700);
 const rwBrd0 = await page.evaluate(() => ({ rows: document.querySelectorAll('#rw-brd .rw-row:not(.head)').length, av: document.querySelectorAll('.rw-av').length, first: (document.querySelector('#rw-brd .rw-a') || { dataset: {} }).dataset.v || '' }));
 await page.fill('#rw-q', rwBrd0.first.slice(0, 6)); await page.waitForTimeout(800);

@@ -2669,7 +2669,7 @@ table.grid.cards td.wall-def { display: none; }
   .rw-tip::before { display: none; }
 }
 .rw-chain { width: 15px; height: 12px; flex: none; }
-.rw-chain.trx { width: 13px; height: 13px; }
+.rw-chain.trx, .rw-chain.bsc { width: 13px; height: 13px; }
 /* 设置页:从别处跳过来的那一行闪一下 */
 .set-row.flash { animation: set-flash 2.6s ease; border-radius: var(--radius-sm); }
 @keyframes set-flash { 0%, 55% { background: var(--primary-soft); box-shadow: 0 0 0 .6rem var(--primary-soft); } 100% { background: transparent; box-shadow: 0 0 0 .6rem transparent; } }
@@ -2876,7 +2876,7 @@ html.rw-lock { overflow: hidden; }
 /* 链的小圆标(逐笔入账、等到账的地址那一行) */
 .rw-chain-i, .rw-ci { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--rw-soft); }
 .rw-ci { width: 24px; height: 24px; }
-.rw-ci .rw-chain { width: 12px; height: 10px; } .rw-ci .rw-chain.trx { width: 11px; height: 11px; }
+.rw-ci .rw-chain { width: 12px; height: 10px; } .rw-ci .rw-chain.trx, .rw-ci .rw-chain.bsc { width: 11px; height: 11px; }
 /* 入账明细 */
 .rw-led-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .9rem; margin: 1.7rem 0 .5rem; }
 .rw-led-head .rw-h { margin: 0; }
@@ -2885,7 +2885,7 @@ html.rw-lock { overflow: hidden; }
 .rw-seg button { display: inline-flex; align-items: center; gap: .3rem; height: 24px; padding: 0 .6rem; border: 0; border-radius: 7px; background: transparent; color: var(--rw-mute); font: inherit; font-size: var(--fs-xs); font-weight: 550; cursor: pointer; white-space: nowrap; transition: color .15s, background .15s; }
 .rw-seg button:hover { color: var(--rw-ink); }
 .rw-seg button.active { background: var(--rw-bg); color: var(--rw-ink); box-shadow: 0 1px 2px rgba(15, 23, 42, .1); }
-.rw-seg .rw-chain { width: 12px; height: 10px; } .rw-seg .rw-chain.trx { width: 11px; height: 11px; }
+.rw-seg .rw-chain { width: 12px; height: 10px; } .rw-seg .rw-chain.trx, .rw-seg .rw-chain.bsc { width: 11px; height: 11px; }
 .rw-list { transition: opacity .15s; }
 .rw-list.busy { opacity: .55; }
 .rw-row { display: grid; align-items: center; column-gap: .9rem; min-height: 44px; padding: .3rem .5rem; border-bottom: 1px solid var(--rw-line); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -2912,10 +2912,11 @@ html.rw-lock { overflow: hidden; }
 .rw-tag.don { background: var(--rw-don-soft); color: var(--rw-don-t); }
 .rw-tag.me { background: var(--rw-inv); color: var(--rw-inv-t); font-weight: 650; }
 .rw-tag.bad { background: var(--rw-bad-soft); color: var(--rw-bad); }
-/* 少见的两种入账:人工确认发放的订单(一个不抢眼的小标),订单取消后作废的(整行淡下去、金额划掉、写「不计入」) */
-.rw-tag.man, .rw-tag.off { background: none; box-shadow: inset 0 0 0 1px var(--rw-line2); color: var(--rw-mute); font-weight: 500; cursor: help; }
+/* 少见的几种入账:人工确认发放的订单、邀请来的订单(先扣返佣;都是一个不抢眼的小标),订单取消后作废的(整行淡下去、金额划掉、写「不计入」) */
+.rw-tag.man, .rw-tag.off, .rw-tag.ref { background: none; box-shadow: inset 0 0 0 1px var(--rw-line2); color: var(--rw-mute); font-weight: 500; cursor: help; }
 .rw-row.void .c-amt, .rw-row.void .c-from .rw-a { color: var(--rw-faint); text-decoration: line-through; }
 .rw-row.void .c-time, .rw-row.void .rw-tag.ord { opacity: .6; }
+.rw-led .c-kind:has(.rw-tag.man, .rw-tag.ref, .rw-tag.off) { flex-wrap: wrap; row-gap: .25rem; } /* 订单 + 人工确认 / 邀请 / 已撤销:小标放不下时换行(英文的「Confirmed by hand」很长) */
 .c-cnt b.none { color: var(--rw-faint); font-weight: 500; cursor: help; }
 .c-nofrom { color: var(--rw-faint); }
 .rw-pager { display: flex; align-items: center; gap: .5rem; padding: .75rem .5rem 0; color: var(--rw-mute); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
@@ -3043,10 +3044,13 @@ html.rw-lock { overflow: hidden; }
   .rw-led-head { margin-top: 1.4rem; }
   .rw-row { column-gap: .6rem; padding: .6rem .25rem; row-gap: .25rem; min-height: 0; }
   .rw-row.head { display: none; }
-  .rw-led .rw-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "from from cnt" "kind time cnt"; }
+  /* 三列各自最窄就是自己的内容:小标那一列是最长的那个小标,日期是日期本身,计入是「不计入」或算式里最长的一截(谁也不把谁挤没);
+     多出来的宽度先给小标和计入,算式放不下就折行 ——
+     邀请来的订单算式长,三位数金额更长,英文的「Confirmed by hand」也长 */
+  .rw-led .rw-row { grid-template-columns: minmax(min-content, auto) minmax(max-content, 1fr) minmax(min-content, auto); grid-template-areas: "from from cnt" "kind time cnt"; }
   .rw-led .c-from { grid-area: from; } .rw-led .c-cnt { grid-area: cnt; align-self: center; justify-content: flex-end; } .rw-led .c-kind { grid-area: kind; padding-left: calc(24px + .45rem); }
   .rw-led .c-time { grid-area: time; font-size: var(--fs-xs); }
-  .rw-led .c-cnt small { text-align: right; }
+  .rw-led .c-cnt small { text-align: right; white-space: normal; }
   .rw-brd .rw-row { grid-template-columns: 1.7rem minmax(0, 1fr) auto; grid-template-areas: "rank addr pts" "rank share val"; }
   .rw-brd .c-rank { grid-area: rank; align-self: start; padding-top: .1rem; } .rw-brd .c-addr { grid-area: addr; flex-wrap: wrap; row-gap: .25rem; } .rw-brd .c-pts { grid-area: pts; }
   .rw-brd .c-pts i { display: inline; }

@@ -17,7 +17,7 @@ import (
 // 流量奖励活动页的接口(前端 js/reward.js):
 //
 //	GET  reward                 概况:累计真实流量、积分、登记的地址、提醒、奖池合计、正在等的留名捐赠
-//	GET  reward/ledger          逐笔入账(page、size、kind=order|donation、chain=solana|tron)
+//	GET  reward/ledger          逐笔入账(page、size、kind=order|donation、chain=solana|tron|bsc;每一笔带 share = 它计入奖池多少)
 //	GET  reward/board           积分榜(page、size、q=按地址查)
 //	GET  reward/donors          捐赠榜(page、size):留名的按合计排;匿名的只给笔数和合计
 //	GET  reward/qr              奖池捐赠地址的二维码(PNG)
@@ -37,22 +37,24 @@ const rewardPageMax = 50
 const rewardLedgerPage = brand.Repo + "/tree/rewards"
 
 type rewardPool struct {
-	Total        float64 `json:"total"`
-	OrderRate    float64 `json:"orderRate"`
-	OrderCount   int     `json:"orderCount"`
-	OrderAmount  float64 `json:"orderAmount"`
-	OrderShare   float64 `json:"orderShare"`
-	DonateCount  int     `json:"donateCount"`
-	DonateAmount float64 `json:"donateAmount"`
-	Donate       bool    `json:"donate"` // 现在能不能捐(登记服务给了奖池地址)
-	DonateMin    float64 `json:"donateMin"`
-	DonateMax    float64 `json:"donateMax"`
-	Points       int64   `json:"points"`
-	Addresses    int     `json:"addresses"`
-	PayoutAt     int64   `json:"payoutAt"`
-	UpdatedAt    int64   `json:"updatedAt"`
-	Stale        bool    `json:"stale"`
-	LedgerURL    string  `json:"ledgerUrl"`
+	Total            float64 `json:"total"`
+	OrderRate        float64 `json:"orderRate"`
+	OrderCount       int     `json:"orderCount"`
+	OrderAmount      float64 `json:"orderAmount"`
+	CommissionCount  int     `json:"commissionCount"`  // 扣了邀请返佣的订单笔数
+	CommissionAmount float64 `json:"commissionAmount"` // 邀请订单扣掉的返佣合计:订单计入 = (OrderAmount − CommissionAmount) × OrderRate
+	OrderShare       float64 `json:"orderShare"`
+	DonateCount      int     `json:"donateCount"`
+	DonateAmount     float64 `json:"donateAmount"`
+	Donate           bool    `json:"donate"` // 现在能不能捐(登记服务给了奖池地址)
+	DonateMin        float64 `json:"donateMin"`
+	DonateMax        float64 `json:"donateMax"`
+	Points           int64   `json:"points"`
+	Addresses        int     `json:"addresses"`
+	PayoutAt         int64   `json:"payoutAt"`
+	UpdatedAt        int64   `json:"updatedAt"`
+	Stale            bool    `json:"stale"`
+	LedgerURL        string  `json:"ledgerUrl"`
 }
 
 func (s *Server) handleReward(w http.ResponseWriter, r *http.Request) {
@@ -369,6 +371,7 @@ func (s *Server) rewardSummary() map[string]interface{} {
 		// 要捐的人先留名,拿到那一笔的金额和地址(reward/donate 的回复里)。
 		out["pool"] = rewardPool{
 			Total: l.Pool.Total, OrderRate: l.OrderRate, OrderCount: l.Pool.OrderCount, OrderAmount: l.Pool.OrderAmount, OrderShare: l.Pool.OrderShare,
+			CommissionCount: l.Pool.CommissionCount, CommissionAmount: l.Pool.CommissionAmount,
 			DonateCount: l.Pool.DonateCount, DonateAmount: l.Pool.DonateAmount, Donate: l.Donate.Address != "", DonateMin: l.Donate.Min, DonateMax: l.Donate.Max,
 			Points: l.Pool.Points, Addresses: l.Pool.Addresses, PayoutAt: l.PayoutAt, UpdatedAt: l.UpdatedAt, Stale: stale,
 			LedgerURL: rewardLedgerPage,

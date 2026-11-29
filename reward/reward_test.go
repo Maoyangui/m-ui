@@ -121,6 +121,42 @@ func TestLedgerCheckAndShare(t *testing.T) {
 	if got := marked.Share(marked.Deposits[5]); got != 0 {
 		t.Fatalf("作废的不计入: %v", got)
 	}
+	// 邀请来的订单先扣返佣(2026-11-30 起);BSC 的收款地址在 OtherChains,比这一版新的链在那里跳过
+	fee := goodLedger(now)
+	fee.OtherChains = []Chain{{Chain: "bsc", Address: "0xa3DBd8AB15707CABe18A408b2A02946aB102fB94", Received: 18}, {Chain: "ton", Address: "whatever", Received: 1}}
+	fee.Deposits[0].Commission = 5.98
+	fee.Deposits = append(fee.Deposits, Deposit{TS: now - 50, Kind: "order", Chain: "bsc", Amount: 18.003621, Commission: 3.6, Tx: "0x" + strings.Repeat("ab", 32)})
+	fee.Pool.CommissionCount, fee.Pool.CommissionAmount = 2, 9.58
+	if err := fee.check(now); err != nil {
+		t.Fatalf("带返佣、带 BSC 的账本应通过: %v", err)
+	}
+	if got := fee.Share(fee.Deposits[0]); got != 9.57 { // (29.9 − 5.98) × 40%
+		t.Fatalf("邀请来的订单先扣返佣: %v", got)
+	}
+	if got := fee.Share(fee.Deposits[3]); got != 5.76 { // (18.003621 − 3.6) × 40%
+		t.Fatalf("BSC 的邀请订单: %v", got)
+	}
+	whole := fee.Deposits[3]
+	whole.Commission = whole.Amount
+	if got := fee.Share(whole); got != 0 {
+		t.Fatalf("返佣扣到实收为止: %v", got)
+	}
+	for name, bad := range map[string]func(*Ledger){
+		"返佣为负":    func(x *Ledger) { x.Deposits[0].Commission = -1 },
+		"返佣比这一笔多": func(x *Ledger) { x.Deposits[0].Commission = 30 },
+		"捐赠带返佣":   func(x *Ledger) { x.Deposits[2].Commission = 1 },
+		"返佣合计为负":  func(x *Ledger) { x.Pool.CommissionAmount = -1 },
+		"BSC 地址":  func(x *Ledger) { x.OtherChains = []Chain{{Chain: "bsc", Address: "0x123"}} },
+		"BSC 放进 chains": func(x *Ledger) {
+			x.Chains = append(x.Chains, Chain{Chain: "bsc", Address: "0xa3DBd8AB15707CABe18A408b2A02946aB102fB94"})
+		},
+	} {
+		x := goodLedger(now)
+		bad(&x)
+		if x.check(now) == nil {
+			t.Errorf("写坏的账本(%s)不该通过", name)
+		}
+	}
 	for name, bad := range map[string]func(*Ledger){
 		"版本":    func(x *Ledger) { x.V = 2 },
 		"未来":    func(x *Ledger) { x.UpdatedAt = now + 86400 },
