@@ -9,7 +9,7 @@
 <!-- 直接打开站点首页时选语言:地址里的 lang → 上次在这个站点看的语言 → 浏览器语言;视图参数和 #锚点 原样带过去 -->
 <script>
 (function () {
-  if (location.protocol === 'http:' && location.hostname === 'help.godusevpn.org') { location.replace('https:' + location.href.slice(5)); return; }
+  if (location.protocol === 'http:' && location.hostname === 'help.godusevpn.org') { location.replace('https://help.godusevpn.org/' + location.pathname.slice(1) + location.search + location.hash); return; }
   var q = /[?&]lang=(zh|en)(&|$)/.exec(location.search), l = q ? q[1] : null;
   if (!l) { try { l = localStorage.getItem('m-ui-lang'); } catch (e) {} }
   if (l !== 'zh' && l !== 'en') l = String(navigator.language || '').indexOf('zh') === 0 ? 'zh' : 'en';

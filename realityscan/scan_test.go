@@ -171,6 +171,54 @@ func TestScanFindsUsableNeighbours(t *testing.T) {
 	}
 }
 
+// 证书连这个地址本身都盖得住的站(不带 SNI 的那一次握手直接成功,不走「校验失败」那条路):照样读得到名字、照样要过第二步。
+func TestScanReadsNamesWhenCertCoversTheIP(t *testing.T) {
+	ca := newCA(t)
+	mk := func(dns string, ip string, signer *testCA) string {
+		key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), DNSNames: []string{dns}, IPAddresses: []net.IP{net.ParseIP(ip)},
+			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, signer.cert, &key.PublicKey, signer.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return site(t, &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, NextProtos: []string{"h2", "http/1.1"}})
+	}
+	other := newCA(t) // 不在信任列表里的签发者
+	sites := map[string]string{
+		"203.0.113.20": mk("ipok.example-site.io", "203.0.113.20", ca),
+		// 名字和地址都写对了,但签发者不受信任:第一步读得到名字,第二步校验不过,不能列出来
+		"203.0.113.21": mk("rogue.example-site.io", "203.0.113.21", other),
+	}
+	o := Options{
+		Roots: ca.pool, Concurrency: 32, DialTimeout: time.Second,
+		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, _, _ := net.SplitHostPort(addr)
+			local, ok := sites[host]
+			if !ok {
+				return nil, errors.New("connection refused")
+			}
+			return (&net.Dialer{}).DialContext(ctx, "tcp", local)
+		},
+		Resolve: func(_ context.Context, host string) ([]netip.Addr, error) {
+			switch host {
+			case "ipok.example-site.io":
+				return []netip.Addr{netip.MustParseAddr("203.0.113.20")}, nil
+			case "rogue.example-site.io":
+				return []netip.Addr{netip.MustParseAddr("203.0.113.21")}, nil
+			}
+			return nil, errors.New("no such host")
+		},
+	}
+	got, err := Scan(context.Background(), netip.MustParseAddr("203.0.113.200"), 24, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Domain != "ipok.example-site.io" || got[0].IP != "203.0.113.20" || !got[0].SameIP {
+		t.Fatalf("只该列出签发者受信任的那一个: %+v", got)
+	}
+}
+
 func TestScanRangeAndInputs(t *testing.T) {
 	refuse := Options{Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("refused") }, Concurrency: 64}
 	for _, bad := range []string{"10.0.0.5", "192.168.1.9", "127.0.0.1", "2001:db8::1", "169.254.1.1"} {

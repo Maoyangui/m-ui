@@ -3,7 +3,7 @@
 // 配一个不相干机房的地址像得多。
 //
 // 做法(每个地址两步,都只连 443):
-//  1. 不带 SNI 握一次手(不校验),看对方出示的证书上写着哪些域名;
+//  1. 不带 SNI 握一次手,看对方出示的证书上写着哪些域名(这一步的证书不作数,只读名字);
 //  2. 带着其中的域名再握一次,这次按系统信任库校验证书、要求 TLS 1.3、协商出 h2、只给 X25519 —— 和线路表单里
 //     「检测」握手目标是同一套条件。过了的才算候选。
 //
@@ -175,16 +175,21 @@ func probe(ctx context.Context, ip netip.Addr, o Options) (*Candidate, bool) {
 	if err != nil {
 		return nil, false
 	}
-	// 第一步:不带 SNI,拿证书上的名字
+	// 第一步:不带 SNI,拿对方默认证书上的名字。不关证书校验:ServerName 写成这个 IP(IP 不会被当成 SNI 发出去),照常校验 ——
+	// 证书多半对不上这个 IP,握手在校验那一步失败,失败的原因里带着对方出示的证书(没校验过的),这里只从里面读名字;
+	// 第二步带着名字再握一次,那次才算数。
 	hctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}, CurvePreferences: []tls.CurveID{tls.X25519}}) //nolint:gosec // 只看证书上写了什么,第二步才校验
+	conn := tls.Client(raw, &tls.Config{ServerName: ip.String(), RootCAs: o.Roots, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}, CurvePreferences: []tls.CurveID{tls.X25519}})
 	err = conn.HandshakeContext(hctx)
 	cancel()
-	if err != nil {
-		raw.Close()
-		return nil, true
+	var certs []*x509.Certificate
+	var verr *tls.CertificateVerificationError
+	switch {
+	case err == nil: // 证书正好连这个 IP 都盖得住
+		certs = conn.ConnectionState().PeerCertificates
+	case errors.As(err, &verr):
+		certs = verr.UnverifiedCertificates
 	}
-	certs := conn.ConnectionState().PeerCertificates
 	conn.Close()
 	if len(certs) == 0 {
 		return nil, true
