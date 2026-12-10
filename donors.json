@@ -1,7 +1,7 @@
 {
- "updatedAt": 1796877826,
- "devices": 209,
- "devicesAt": 1796877826,
+ "updatedAt": 1796888675,
+ "devices": 206,
+ "devicesAt": 1796888675,
  "donors": [
   {
    "name": "赛博云",
@@ -18,6 +18,10 @@
   {
    "name": "Larry Wang",
    "total": 25
+  },
+  {
+   "name": "sak",
+   "total": 20
   }
  ]
 }
