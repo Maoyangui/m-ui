@@ -180,7 +180,7 @@ function statusCell(n) {
   // 第二行小字:有话要说就写原因(黄),否则是版本号 + 主机名
   if (s.ok) {
     const meta = [s.version ? 'v' + s.version : '', s.hostname || ''].filter(Boolean).join(' · ');
-    return `${chip}${badge(t('common.online'), 'ok')}${heldBadge(n)}${s.versionMismatch ? ' ' + badge(t('node.versionMismatch'), 'warn') : ''}${s.noConnFails ? ` <span title="${esc(t('node.noConnFailsHelp'))}">${badge(t('node.noConnFails'))}</span>` : ''}${ledgerBadges(s)}${s.error
+    return `${chip}${badge(t('common.online'), 'ok')}${n.light ? ' ' + badge(t('node.lightBadge')) : ''}${heldBadge(n)}${s.versionMismatch ? ' ' + badge(t('node.versionMismatch'), 'warn') : ''}${s.noConnFails ? ` <span title="${esc(t('node.noConnFailsHelp'))}">${badge(t('node.noConnFails'))}</span>` : ''}${ledgerBadges(s)}${s.error
       ? `<div class="sub-cell ellip warn-text" title="${esc(trErr(s.error))}">${esc(shortErr(s.error))}</div>`
       : n.suspended ? quotaNote(n)
       : (meta ? `<div class="sub-cell ellip" title="${esc(meta)}">${esc(meta)}</div>` : '')}`;
@@ -477,6 +477,7 @@ function editNode(id, focus) {
       <div>${field(t('node.apiUrl'), `<input id="f-api" value="${esc(n.apiUrl || '')}" placeholder="https://tw.example.com:2053/app/">`, t('node.apiUrlHelp'))}<p class="hint warn-text" id="f-api-plain" ${isPlain(n.apiUrl) ? '' : 'hidden'}>${esc(t('node.plainHelp'))}</p></div>
       ${field(t('node.token'), `<input id="f-token" type="password" autocomplete="off" placeholder="${n.hasToken ? t('node.tokenKeep') : ''}">`, t('node.tokenHelp'))}
       ${switchRow('f-insecure', t('node.insecure'), n.insecure !== false, t('node.insecureHelp'))}
+      ${switchRow('f-light', t('node.light'), !!n.light, t('node.lightHelp'))}
     </div>`;
   openModal(id ? t('node.edit') : t('node.add'), `
     <div class="nd-form">
@@ -500,7 +501,7 @@ function editNode(id, focus) {
       name: fv('f-name').trim(), domain: fv('f-domain').trim(), sort: Number(fv('f-sort')) || 0,
       addr: fv('f-addr').trim(), addrFamily: fv('f-family'), ratio: Number(fv('f-ratio')) || 1, group: fv('f-group').trim(),
       apiUrl: n.isLocal ? '' : fv('f-api').trim(), token: n.isLocal ? '' : fv('f-token'),
-      insecure: n.isLocal ? false : fchk('f-insecure'), enabled: n.isLocal ? true : fchk('f-enabled'),
+      insecure: n.isLocal ? false : fchk('f-insecure'), light: n.isLocal ? false : fchk('f-light'), enabled: n.isLocal ? true : fchk('f-enabled'),
     };
     const quota = readQuota(n);
     if (id ? quotaChanged(n, quota) : (quota.volume > 0 || quota.expiry > 0 || quota.resetMode)) body.quota = quota; // 额度和服务器一起存(同一笔);没动就不带

@@ -163,6 +163,9 @@ type Node struct {
 	// 0.8.3 之前的副机不认这两项:保存时要那台答得上新接口,所以设得上的一定认。
 	RealityMode string `json:"realityMode,omitempty"`
 	RealitySite string `json:"realitySite,omitempty"`
+	// Light 轻量副机模式:主机只下发这台机器数据面必需的裁剪快照(只含部署在本机的线路、有权连本机的用户、
+	// 对应上游/限速/防火墙),不推送外部订阅缓存、Logo、代理表和无关用户;默认 false(完整副机,支持 HA 与订阅页)。
+	Light bool `json:"light,omitempty"`
 }
 
 // RealitySNI 这台服务器自己的 Reality 握手域名;空 = 跟线路。

@@ -287,14 +287,15 @@ func (s *Server) handleNodeItem(w http.ResponseWriter, r *http.Request) {
 		}
 		updates := map[string]interface{}{
 			"name": p.Name, "domain": p.Domain, "api_url": p.ApiUrl, "insecure": p.Insecure, "enabled": p.Enabled, "sort": p.Sort,
-			"addr": p.Addr, "addr_family": p.AddrFamily, "ratio": p.Ratio, "grp": p.Group,
+			"addr": p.Addr, "addr_family": p.AddrFamily, "ratio": p.Ratio, "grp": p.Group, "light": p.Light,
 		}
 		if p.ApiUrl != node.ApiUrl || p.Insecure != node.Insecure {
 			updates["cert_fp"] = "" // 地址或校验方式变了,记住的证书指纹作废,下次连接重新记
 		}
-		if node.IsLocal { // 本机:API 地址/令牌/校验无意义,保持原值
+		if node.IsLocal { // 本机:API 地址/令牌/校验/轻量模式无意义,保持原值
 			delete(updates, "api_url")
 			delete(updates, "insecure")
+			delete(updates, "light")
 			updates["enabled"] = true
 		}
 		if tok := strings.TrimSpace(p.Token); tok != "" {

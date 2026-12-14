@@ -48,7 +48,7 @@ import (
 var SyncedSettings = []string{
 	"timezone", "allowPrivate",
 	"upstreamTestUrl", "upstreamCheckMinutes", "upstreamCheckFailThreshold",
-	"subProfileTitle", "subEncode", "subShowNotice", "subClashExt", "subClashDefaultGroups", "subSingboxExt", "subAutoFormat", "blockBT", "supportOnline", "subUpdates",
+	"subProfileTitle", "subEncode", "subShowNotice", "subClashExt", "subClashDefaultGroups", "subClashExtGroupType", "subSingboxExt", "subAutoFormat", "blockBT", "supportOnline", "subUpdates",
 	"subPageEnabled", "subPageTitle", "subPageSupport", "subPageNotice", "subShareEnabled", "subPageBuyURL", "subPageBrand",
 	"fwAutoAllow", // 系统防火墙开着时自动放行 m-ui 用到的端口:每台自己做,开关跟主机走
 	// 页面伪装:开关、样式、要不要也放在 80 / 443。各台按自己的种子生成伪装站、自己判断端口空不空
@@ -2019,7 +2019,17 @@ func alertText(s string, max int) string {
 // 老副机应用完把快照里没有的用户的账本清掉了:同名的以后再出现是从 0 重开的一本,不是账本回退 —— 打清账标记
 // (见 oldAgentApplied)。为核对它真清了而拉到的报告交回给调用方(定时同步拿它当这一轮的报告),没拉为 nil。
 func (h *Hub) push(n model.Node, snap Snapshot) (*checkedReport, error) {
-	w, err := h.wireFor(snap)
+	var (
+		w   *wireSnapshot
+		err error
+	)
+	if n.Light {
+		// 轻量副机:按该节点裁剪快照(去外部订阅、Logo、代理表与无关用户/线路),单独编码推送
+		snap = trimSnapshotForLightNode(snap, n.Id)
+		w, err = encodeWire(snap)
+	} else {
+		w, err = h.wireFor(snap)
+	}
 	if err != nil {
 		return nil, err
 	}
