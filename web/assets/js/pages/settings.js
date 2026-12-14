@@ -72,6 +72,11 @@ const groups = () => [
   { id: 'subtmpl', title: t('set.subTmpl'), masterOnly: true, fields: [
     ['subAutoFormat', t('set.subAutoFormat'), 'boolOn', t('set.subAutoFormatHelp')],
     ['subClashDefaultGroups', t('set.subClashDefaultGroups'), 'boolOn', t('set.subClashDefaultGroupsHelp')],
+    ['subClashExtGroupType', t('set.subClashExtGroupType'), 'select', t('set.subClashExtGroupTypeHelp'), [
+      ['', t('set.extGroupSelect')],
+      ['fallback', t('set.extGroupFallback')],
+      ['url-test', t('set.extGroupUrlTest')],
+    ]],
     ['subClashExt', t('set.subClashExt'), 'code', t('set.subClashExtHelp')],
     ['subSingboxExt', t('set.subSingboxExt'), 'code', t('set.subSingboxExtHelp')],
   ]},

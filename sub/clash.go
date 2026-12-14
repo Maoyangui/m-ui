@@ -48,6 +48,10 @@ func BuildClashFull(user model.User, lines []model.Line, entries []Entry, templa
 // BuildClashFor 同 BuildClashFull,但按 lineNodes(线路 → 允许的服务器,缺省 = 全部)过滤入口。
 // genDefaultGroups 为 false 时不再强制生成 Proxy/Auto(设置 subClashDefaultGroups,见 defaultGroups)。
 func BuildClashFor(user model.User, lines []model.Line, entries []Entry, template, notice string, external []ExtItem, lineNodes map[uint]map[uint]bool, genDefaultGroups bool, hides ...LineHides) (string, error) {
+	return buildClash(user, lines, entries, template, notice, external, lineNodes, genDefaultGroups, "", hides...)
+}
+
+func buildClash(user model.User, lines []model.Line, entries []Entry, template, notice string, external []ExtItem, lineNodes map[uint]map[uint]bool, genDefaultGroups bool, extGroupType string, hides ...LineHides) (string, error) {
 	hide := hidesOf(hides)
 	base := template
 	if base == "" {
@@ -155,6 +159,9 @@ func BuildClashFor(user model.User, lines []model.Line, entries []Entry, templat
 	proxies, extNames, subGroups := appendExternal(proxies, external, used)
 	proxyNames = append(proxyNames, extNames...)
 	nameExtGroups(subGroups, used, providers, extGroupClaimed(lines, groupNames), tmplGroup)
+	// 模板策略组动态占位符({{EXT_GROUPS}} / {{LINE_GROUPS}} / {{ALL_GROUPS}} / {{EXT_PROXIES}} / {{ALL_PROXIES}}):
+	// 实时按当前用户的线路和外部订阅展开,增删改订阅或线路后不用手动改模板。
+	expandClashPlaceholders(root, tmplGroups, topNames, subGroups, extNames, proxyNames)
 	root["proxies"] = proxies
 	// 有写成 IPv6 地址的节点就得打开 ipv6 总开关:老内核默认关着,关着时 mihomo 连不上这些节点。
 	// 模板里明写了 ipv6: false 也改成 true(以前只在模板没写时才补,自定义模板照抄内置骨架写了 false 的,
@@ -196,7 +203,7 @@ func BuildClashFor(user model.User, lines []model.Line, entries []Entry, templat
 		}
 	}
 	merged := mergeClashGroups(groups, root["proxy-groups"])
-	root["proxy-groups"] = orderClashGroups(merged, subGroups)
+	root["proxy-groups"] = orderClashGroups(merged, subGroups, extGroupType)
 	if _, ok := root["rules"]; !ok { // 模板没写规则:Clash 没规则时全部直连,等于没走代理
 		root["rules"] = []string{"GEOIP,Private,DIRECT", "MATCH,Proxy"}
 	}
@@ -754,12 +761,121 @@ func extGroupClaimed(lines []model.Line, lineGroupNames []string) map[string]boo
 	return m
 }
 
+// expandClashPlaceholders 展开模板 proxy-groups 中的动态占位符:
+//   - {{EXT_GROUPS}}: 当前用户已启用的全部外部订阅组名
+//   - {{LINE_GROUPS}}: 当前用户的本站线路 / 线路组名
+//   - {{ALL_GROUPS}}: 本站线路 / 线路组 + 外部订阅组
+//   - {{EXT_PROXIES}}: 全部外部节点名
+//   - {{ALL_PROXIES}}: 全部节点名(本站 + 外部)
+//
+// 展开时自动跳过策略组自身名字(防自环)、去重;若某组用了占位符但展开后为空且没有 use/include-all,
+// 自动补 DIRECT 避免 mihomo 拒收空策略组。展开结果同步回写 tmplGroups 供后续 defaultGroups 引用检查。
+func expandClashPlaceholders(root map[string]interface{}, tmplGroups map[string][]string, topNames []string, subGroups []extGroup, extNames, proxyNames []string) {
+	own, ok := root["proxy-groups"].([]interface{})
+	if !ok || len(own) == 0 {
+		return
+	}
+	extGroupNames := make([]string, 0, len(subGroups))
+	for _, g := range subGroups {
+		extGroupNames = append(extGroupNames, g.Name)
+	}
+	allGroups := make([]string, 0, len(topNames)+len(extGroupNames))
+	allGroups = append(allGroups, topNames...)
+	allGroups = append(allGroups, extGroupNames...)
+
+	tokens := map[string][]string{
+		"{{EXT_GROUPS}}":  extGroupNames,
+		"{{LINE_GROUPS}}": topNames,
+		"{{ALL_GROUPS}}":  allGroups,
+		"{{EXT_PROXIES}}": extNames,
+		"{{ALL_PROXIES}}": proxyNames,
+	}
+
+	for _, raw := range own {
+		m, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		items := stringList(m["proxies"])
+		if len(items) == 0 {
+			continue
+		}
+		hasPlaceholder := false
+		for _, it := range items {
+			if _, ok := tokens[strings.ToUpper(strings.TrimSpace(it))]; ok {
+				hasPlaceholder = true
+				break
+			}
+		}
+		if !hasPlaceholder {
+			continue
+		}
+		selfName, _ := m["name"].(string)
+		seen := map[string]bool{}
+		if selfName != "" {
+			seen[selfName] = true
+		}
+		expanded := make([]interface{}, 0, len(items))
+		expandedStr := make([]string, 0, len(items))
+		add := func(name string) {
+			if name == "" || seen[name] {
+				return
+			}
+			seen[name] = true
+			expanded = append(expanded, name)
+			expandedStr = append(expandedStr, name)
+		}
+		for _, it := range items {
+			key := strings.ToUpper(strings.TrimSpace(it))
+			if list, isTok := tokens[key]; isTok {
+				for _, x := range list {
+					add(x)
+				}
+				continue
+			}
+			add(it)
+		}
+		if len(expanded) == 0 && !groupHasDynamicSource(m) {
+			add("DIRECT")
+		}
+		m["proxies"] = expanded
+		if selfName != "" {
+			tmplGroups[selfName] = expandedStr
+		}
+	}
+}
+
+func groupHasDynamicSource(m map[string]interface{}) bool {
+	if u, ok := m["use"]; ok && len(stringList(u)) > 0 {
+		return true
+	}
+	for _, k := range []string{"include-all", "include-all-proxies", "include-all-providers"} {
+		if b, ok := m[k].(bool); ok && b {
+			return true
+		}
+	}
+	return false
+}
+
+// normExtGroupType 规范化外部订阅策略组类型:只认 fallback / url-test,其余回落 select。
+func normExtGroupType(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "fallback":
+		return "fallback"
+	case "url-test":
+		return "url-test"
+	default:
+		return "select"
+	}
+}
+
 // orderClashGroups 排最终的组顺序:merge 的结果原样在前(生成的组在前,模板写的组照模板的顺序,见 mergeClashGroups),
 // 订阅组接在最后(用模板同名组的那几个已经在 merge 的结果里)。模板里的 GLOBAL 组不往前挪:mihomo 不看它排第几,
 // 挪了只会改掉管理员模板里写的顺序(#90 原先挪到第一)。
-func orderClashGroups(merged []interface{}, subs []extGroup) []interface{} {
+func orderClashGroups(merged []interface{}, subs []extGroup, extGroupType string) []interface{} {
 	out := make([]interface{}, 0, len(merged)+len(subs))
 	out = append(out, merged...)
+	gtype := normExtGroupType(extGroupType)
 	for _, s := range subs {
 		if s.own {
 			continue
@@ -768,9 +884,17 @@ func orderClashGroups(merged []interface{}, subs []extGroup) []interface{} {
 		for i, n := range s.Members {
 			members[i] = n
 		}
-		out = append(out, map[string]interface{}{
-			"name": s.Name, "type": "select", "proxies": members,
-		})
+		g := map[string]interface{}{
+			"name": s.Name, "type": gtype, "proxies": members,
+		}
+		if gtype == "fallback" || gtype == "url-test" {
+			g["url"] = "http://www.gstatic.com/generate_204"
+			g["interval"] = 180
+			if gtype == "url-test" {
+				g["tolerance"] = 50
+			}
+		}
+		out = append(out, g)
 	}
 	return out
 }

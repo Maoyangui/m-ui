@@ -22,6 +22,9 @@ type Options struct {
 	// ClashDefaultGroups Clash 订阅是否生成默认 Proxy/Auto 策略组(设置 subClashDefaultGroups,默认开)。
 	// 关掉后模板要自己写策略组与规则;模板还引用着它们时被引用的组仍会生成(见 defaultGroups)。
 	ClashDefaultGroups bool
+	// ClashExtGroupType 外部订阅生成的 Clash 策略组类型(设置 subClashExtGroupType):
+	// "" / "select" 手动选择(默认)、"fallback" 断线自动切换、"url-test" 定时测速选最快。
+	ClashExtGroupType string
 	SingBoxTmpl        string  // 自定义 sing-box 模板,空=内置
 	LegacyClash        bool    // 客户端是老内核 Clash:它不认识的协议不发(见 format.go)
 	Entries            []Entry // 对外入口(单入口即一条)
@@ -92,7 +95,7 @@ func BuildClashSub(user model.User, lines []model.Line, opt Options) (Result, er
 	if opt.LegacyClash {
 		lines, external = legacyClashOnly(lines, external)
 	}
-	body, err := BuildClashFor(user, lines, opt.Entries, opt.ClashTmpl, notice, external, opt.LineNodes, opt.ClashDefaultGroups, opt.LineHides)
+	body, err := buildClash(user, lines, opt.Entries, opt.ClashTmpl, notice, external, opt.LineNodes, opt.ClashDefaultGroups, opt.ClashExtGroupType, opt.LineHides)
 	if err != nil {
 		return Result{}, err
 	}
